@@ -1,0 +1,1830 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>WEEKLY — Product Case Study</title>
+<meta name="description" content="WEEKLY — a solo-built algorithmic trading bot, journal, and Telegram Mini App. Product case study: idea, strategy, backtest↔live parity, and the engineering behind it.">
+<meta property="og:title" content="WEEKLY — Product Case Study">
+<meta property="og:description" content="A solo-built trading bot ecosystem: strategy, backtest↔live parity, Telegram Mini App. From idea to production in 4 months.">
+<meta property="og:type" content="website">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" type="image/png" href="img/fav.png">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap" rel="stylesheet">
+<style>
+:root{
+  --bg:#0b0e11;
+  --dot:#181a20;
+  --panel:#12151b;
+  --panel2:#171b21;
+  --panel-glass:rgba(24,26,32,0.55);
+  --border:#2b3139;
+  --text:#eaecef;
+  --muted:#7d8590;
+  --faint:#4a5361;
+  --up:#2cda6e;
+  --down:#da2c51;
+  --accent:#f0b90b;
+  --mono:Consolas,"Courier New",monospace;
+  --sans:"Segoe UI","Segoe UI Symbol","Noto Color Emoji",Arial,sans-serif;
+  --serif:"Times New Roman",Times,Georgia,serif;
+  --ease-out:cubic-bezier(0.23,1,0.32,1);
+  --nav-h:48px;
+  --bar-h:78px;
+}
+*{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent;}
+html,body{width:100%;height:100%;overflow:hidden;}
+body{
+  background:var(--bg) radial-gradient(var(--dot) 1.4px, transparent 1.4px);
+  background-size:22px 22px;
+  color:var(--text);
+  font-family:var(--sans);
+  line-height:1.6;
+  -webkit-font-smoothing:antialiased;
+}
+::selection{background:var(--up);color:#06170e;}
+.lang-uk .en{display:none;}
+.lang-en .uk{display:none;}
+
+/* ============ nav — minimal: brand centered like the real app's header, lang switch only ============ */
+.nav{
+  position:fixed;top:0;left:0;right:0;z-index:60;
+  display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);align-items:center;column-gap:8px;
+  height:var(--nav-h);padding:0 18px;
+  background:transparent;
+}
+.nav-brand{
+  grid-column:2;display:inline-flex;align-items:center;justify-content:center;gap:2px;
+  font-family:"Press Start 2P",var(--mono);font-size:clamp(10px,2.4vw,12px);color:var(--up);
+  text-shadow:0 0 10px rgba(44,218,110,0.32);user-select:none;
+}
+.nav-brand span{display:inline-block;}
+.nav-right{grid-column:3;justify-self:end;display:flex;align-items:center;gap:16px;}
+.lang-toggle{display:flex;border:1px solid var(--border);border-radius:5px;overflow:hidden;}
+.lang-toggle button{
+  appearance:none;border:0;background:transparent;color:var(--muted);
+  font-family:var(--mono);font-size:10px;letter-spacing:0.6px;font-weight:700;
+  padding:6px 10px;cursor:pointer;transition:color .14s,background .14s;
+}
+.lang-toggle button.active{color:#06170e;background:var(--up);}
+.lang-toggle button:not(.active):hover{color:var(--text);}
+
+/* ============ deck — vertical, PDF-like, with a Time-Machine-style side rail ============ */
+.deck{
+  position:fixed;inset:0;
+  display:flex;flex-direction:column;
+  overflow-y:auto;overflow-x:hidden;
+  scroll-snap-type:y mandatory;
+  scroll-behavior:smooth;
+  overscroll-behavior-y:contain;
+  -webkit-overflow-scrolling:touch;
+  scrollbar-width:none;
+  will-change:filter;
+}
+@media (prefers-reduced-motion: reduce){ .deck{ scroll-behavior:auto;filter:none !important; } }
+.deck::-webkit-scrollbar{display:none;}
+.slide{
+  flex:0 0 auto;width:100%;height:40vh;height:40dvh;
+  scroll-snap-align:center;scroll-snap-stop:normal;
+  scroll-margin-top:var(--nav-h);
+  display:flex;align-items:center;justify-content:center;
+  padding:12px 84px;
+  position:relative;overflow-y:auto;
+  /* the peeking edge of a neighboring card can slice through a rounded
+     element (pill, card corner) and leave an ugly hard-cut sliver — fade
+     it out instead of clipping it flush */
+  mask-image:linear-gradient(to bottom, transparent 0, black 18px, black calc(100% - 18px), transparent 100%);
+  -webkit-mask-image:linear-gradient(to bottom, transparent 0, black 18px, black calc(100% - 18px), transparent 100%);
+}
+@media (max-width:900px){ .slide{ padding-left:36px;padding-right:36px; } }
+/* Phones: a fixed slide height can't hold this much copy — content got clipped
+   into each slide's own overflow and read as one squeezed, overlapping mess.
+   Let slides size to their content and drop snapping, so it behaves as a
+   normal long-scroll page (which is what a phone user expects anyway). */
+@media (max-width:700px){
+  .slide{
+    padding:30px 20px;
+    height:auto;min-height:auto;
+    overflow-y:visible;
+    mask-image:none;-webkit-mask-image:none;
+  }
+  .deck{scroll-snap-type:none;}
+}
+
+/* dashed connector between slide "cards" — deliberately short: most of the
+   room above/below a centered slide should show the previous/next card
+   itself, not empty gap, so the next slide is visible immediately. */
+.connector{
+  flex:0 0 auto;width:100%;height:16vh;height:16dvh;
+  display:flex;align-items:center;justify-content:center;
+  pointer-events:none;
+}
+.connector::before{
+  content:'';width:0;height:100%;
+  border-left:2px dashed var(--border);
+}
+@media (max-width:700px){ .connector{ height:56px; } }
+
+/* edge spacers — without these, the first/last slide can't actually be
+   scrolled to a centered snap position (there's no room to scroll into,
+   since scrollTop can't go negative and can't exceed the last slide's
+   bottom), so they'd sit pinned to the top/bottom instead of centered
+   like every other card. Sized generously (not just enough for a sliver)
+   so slide 0 lands genuinely centered in the viewport, not stuck near
+   the top edge because there wasn't enough room to scroll into. */
+.edge-spacer{ flex:0 0 auto;width:100%;height:30vh;height:30dvh;pointer-events:none; }
+@media (max-width:700px){ .edge-spacer{ height:40px; } }
+.inner{width:100%;max-width:980px;margin:0 auto;}
+
+/* ============ shared type ============ */
+.eyebrow{
+  display:inline-flex;align-items:center;gap:8px;
+  background:var(--up);color:#06170e;
+  padding:7px 16px;border-radius:3px;
+  font-family:var(--mono);font-size:11px;font-weight:700;letter-spacing:0.12em;text-transform:uppercase;
+  margin-bottom:22px;
+}
+.kicker{
+  font-family:var(--mono);font-size:11px;letter-spacing:0.14em;text-transform:uppercase;
+  color:var(--muted);margin-bottom:14px;display:flex;align-items:center;gap:10px;
+}
+.kicker::before{content:'';width:18px;height:2px;background:var(--up);flex:0 0 auto;}
+.kicker.amber::before{background:var(--accent);}
+/* the label text itself sits on a filled highlight — the leading dash and the
+   mono type stay exactly as they were, only the text gets the fill */
+.kicker > span{background:var(--up);color:#06170e;padding:3px 8px;border-radius:2px;}
+.kicker.amber > span{background:var(--accent);}
+
+.s-title{font-size:clamp(26px,4.2vw,42px);font-weight:700;line-height:1.22;letter-spacing:-0.005em;text-wrap:balance;}
+.s-title .hl{color:var(--up);}
+.s-title .hl2{color:var(--down);}
+.s-body{margin-top:18px;font-style:italic;font-size:16.5px;line-height:1.65;color:var(--muted);max-width:58ch;}
+/* marker-style highlight, opt-in via .marker on a paragraph's spans —
+   box-decoration-break:clone so a wrapped line keeps its own padding block */
+.marker > span{
+  background:var(--border);color:var(--text);
+  padding:2px 7px;border-radius:2px;
+  box-decoration-break:clone;-webkit-box-decoration-break:clone;
+}
+.centered{text-align:center;}
+.centered .s-body{margin-left:auto;margin-right:auto;}
+.centered .kicker{justify-content:center;}
+
+/* quote slides */
+.q-slide{text-align:center;}
+.q-time{font-family:var(--mono);font-size:11px;letter-spacing:0.22em;text-transform:uppercase;color:var(--up);margin-bottom:14px;}
+.q-text{
+  font-family:var(--serif);font-style:italic;font-weight:400;
+  font-size:clamp(22px,3.6vw,36px);line-height:1.22;
+  max-width:42ch;margin:0 auto;color:var(--text);text-wrap:balance;
+  text-shadow:0 2px 16px rgba(0,0,0,0.6);
+}
+.q-text::before{content:'\201C';color:var(--up);}
+.q-text::after{content:'\201D';color:var(--up);}
+
+/* full-slide background screenshot: opacity+blur on the image layer itself,
+   no gradient/tint overlay on top — an overlay over the page's dot-grid
+   background produces visible moiré (see memory: portfolio-bg-image-moire-fix) */
+.slide-bg{position:relative;overflow:hidden;}
+.slide-bg-img{
+  position:absolute;inset:0;z-index:0;
+  background-position:center top;background-size:contain;background-repeat:no-repeat;
+  opacity:0.25;filter:blur(1px);
+}
+.slide-bg .inner{position:relative;z-index:2;}
+
+/* hero */
+.hero-title{
+  font-family:var(--serif);font-style:italic;font-weight:400;text-align:center;
+  font-size:clamp(26px,4.6vw,46px);line-height:1.28;
+  max-width:32ch;margin:0 auto;text-wrap:pretty;
+  text-shadow:0 2px 16px rgba(0,0,0,0.6);
+}
+.hero-title::before{content:'\201C';color:var(--up);}
+.hero-title::after{content:'\201D';color:var(--up);}
+.hero-sub{margin-top:26px;font-size:17px;font-style:italic;color:var(--muted);max-width:48ch;margin-left:auto;margin-right:auto;text-wrap:pretty;}
+/* marker-style highlight: the grey that used to be the text colour becomes the
+   fill, and the text takes the page background. box-decoration-break:clone so
+   each wrapped line keeps its own padding instead of one ragged run. */
+.hero-sub > span{color:var(--muted);}
+.hero-meta{
+  margin-top:44px;display:flex;gap:28px;flex-wrap:nowrap;justify-content:center;
+  padding-top:26px;border-top:1px solid var(--border);max-width:none;margin-left:auto;margin-right:auto;
+}
+@media (max-width:700px){ .hero-meta{ flex-wrap:wrap;gap:22px 28px; } }
+.hero-meta .k{font-family:var(--mono);font-size:9.5px;letter-spacing:0.1em;text-transform:uppercase;color:var(--up);margin-bottom:6px;}
+.hero-meta .v{font-family:var(--mono);font-size:13.5px;font-style:italic;color:var(--accent);font-weight:700;}
+
+/* split layout: device on one side, copy on the other */
+.split{display:grid;grid-template-columns:0.85fr 1.15fr;gap:56px;align-items:center;}
+.split.rev{grid-template-columns:1.15fr 0.85fr;}
+.split.wide-device{grid-template-columns:1.7fr 1fr;}
+.split.wide-device .frame-desktop{max-width:none;}
+/* .rev flips visual order via `order`, which also flips grid auto-placement —
+   so the wide track must swap sides too, or the device ends up in the
+   narrower column instead of the wider one. */
+.split.rev.wide-device{grid-template-columns:1fr 1.7fr;}
+.split.rev .device{order:2;}
+.split.rev .copy{order:1;}
+/* The .wide-device variants above carry 2-3 classes, so they out-specify a
+   plain `.split{grid-template-columns:1fr}` here and used to stay two-column
+   on phones — every one of those slides came out cramped. Listed explicitly. */
+@media (max-width:820px){
+  .split,.split.rev,
+  .split.wide-device,.split.rev.wide-device{grid-template-columns:1fr;gap:28px;}
+  .split.rev .device,.split.rev .copy{order:initial;}
+}
+.copy .s-title{text-align:left;}
+.copy .s-body{margin-left:0;}
+
+/* desktop device frame */
+.frame-desktop{border:1px solid var(--border);border-radius:10px;background:var(--panel);overflow:hidden;box-shadow:0 24px 48px -20px rgba(0,0,0,0.55);}
+.frame-desktop .fbar{height:28px;display:flex;align-items:center;gap:6px;padding:0 13px;background:var(--panel-glass);border-bottom:1px solid var(--border);}
+.frame-desktop .fbar i{width:8px;height:8px;border-radius:2px;background:var(--border);}
+.frame-desktop .fbody{
+  aspect-ratio:16/10;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;
+  border:1px dashed var(--border);margin:10px;border-radius:7px;
+}
+.frame-desktop .fbody-img{
+  border-style:solid;background-position:center;background-size:cover;background-repeat:no-repeat;
+  cursor:zoom-in;transition:opacity .15s ease;position:relative;overflow:hidden;
+}
+
+/* screenshot carousel dots — same idea as a mobile page indicator */
+.shot-dots{margin-top:12px;display:flex;gap:7px;justify-content:center;}
+.shot-dots .sd{
+  width:7px;height:7px;border-radius:50%;border:0;padding:0;cursor:pointer;
+  background:var(--border);transition:background .15s ease,transform .15s ease;
+}
+.shot-dots .sd.active{background:var(--up);transform:scale(1.3);}
+
+/* lightbox — click a screenshot to view it fullscreen, click backdrop to close;
+   when opened from a multi-shot carousel, arrows/dots switch images in place */
+.lightbox{
+  position:fixed;inset:0;z-index:200;display:none;
+  background:rgba(6,8,10,0.92);cursor:zoom-out;
+  align-items:center;justify-content:center;padding:40px;
+}
+.lightbox.open{display:flex;}
+.lightbox img,.lightbox video{max-width:100%;max-height:100%;border-radius:8px;box-shadow:0 24px 60px -20px rgba(0,0,0,0.7);cursor:default;}
+.lightbox-nav{
+  position:absolute;top:0;bottom:0;width:14%;min-width:60px;
+  display:none;align-items:center;justify-content:center;
+  background:transparent;border:0;cursor:pointer;color:var(--muted);font-size:28px;
+  transition:color .15s ease;
+}
+.lightbox.multi .lightbox-nav{display:flex;}
+.lightbox-nav:hover{color:var(--text);}
+.lightbox-nav.prev{left:0;}
+.lightbox-nav.next{right:0;}
+.lightbox-dots{
+  position:absolute;bottom:24px;left:50%;transform:translateX(-50%);
+  display:none;gap:9px;
+}
+.lightbox.multi .lightbox-dots{display:flex;}
+.lightbox-dots .sd{width:8px;height:8px;border-radius:50%;border:0;padding:0;cursor:pointer;background:rgba(234,236,235,0.35);transition:background .15s ease,transform .15s ease;}
+.lightbox-dots .sd.active{background:var(--up);transform:scale(1.3);}
+
+/* phone device frame */
+.frame-phone{
+  max-width:250px;margin:0 auto;border:8px solid var(--panel2);border-radius:44px;
+  background:var(--panel);overflow:hidden;box-shadow:0 24px 48px -18px rgba(0,0,0,0.6);position:relative;
+}
+/* Dynamic Island — a floating pill, not a notch cut into the top edge:
+   modern iPhones sit slightly below the screen's top, over the content. */
+.frame-phone::before{
+  content:'';position:absolute;top:13px;left:50%;transform:translateX(-50%);
+  width:40%;max-width:102px;height:22px;background:var(--panel2);border-radius:20px;z-index:3;
+}
+.frame-phone .fbody{
+  aspect-ratio:9/19.5;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;
+  border:1px dashed var(--border);margin:6px;border-radius:36px;
+}
+.frame-phone .fbody-img{
+  border-style:solid;background-position:center;background-size:cover;background-repeat:no-repeat;
+  cursor:zoom-in;transition:opacity .15s ease;position:relative;overflow:hidden;
+}
+.fbody-img video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;}
+.fbody-img[data-fit="contain"] video{object-fit:contain;}
+
+.ph-icon{font-family:var(--mono);font-size:19px;color:var(--faint);}
+.ph-label{font-family:var(--mono);font-size:9.5px;letter-spacing:0.1em;text-transform:uppercase;color:var(--faint);}
+.ph-slot{font-family:var(--mono);font-size:8.5px;color:var(--faint);opacity:0.6;}
+.frame-cap{padding:10px 14px 12px;font-family:var(--mono);font-size:11.5px;color:var(--muted);text-align:center;}
+
+/* numbered cards — max 2 per slide, big */
+.ncards{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-top:30px;}
+@media (max-width:820px){.ncards{grid-template-columns:1fr;}}
+.ncard{border:1px solid var(--border);border-left:3px solid var(--up);background:var(--panel);border-radius:8px;padding:22px 24px;text-align:left;}
+.ncard.alt{border-left-color:var(--down);}
+.ncard .nc-head{display:flex;align-items:center;gap:11px;}
+.ncard .nc-num{
+  width:26px;height:26px;border-radius:50%;flex:0 0 auto;
+  display:flex;align-items:center;justify-content:center;
+  font-family:var(--mono);font-size:12px;font-weight:800;
+  border:1px solid var(--up);color:var(--up);
+}
+.ncard.alt .nc-num{border-color:var(--down);color:var(--down);}
+.ncard .nc-title{font-size:15.5px;font-weight:700;}
+.ncard .nc-desc{margin-top:10px;font-size:13.5px;line-height:1.6;color:var(--muted);}
+.ncard .nc-desc code{font-family:var(--mono);font-size:0.93em;color:var(--text);background:var(--panel2);padding:1px 5px;border-radius:4px;}
+
+/* tag box — one quiet container, a single accent stripe (not a wall of green boxes) */
+.tagbox{border:1px solid var(--border);border-left:3px solid var(--up);border-radius:9px;background:var(--panel);padding:22px 24px;margin-top:28px;text-align:left;}
+.tagbox .tb-title{font-family:var(--mono);font-size:10.5px;letter-spacing:0.08em;text-transform:uppercase;text-align:center;color:var(--accent);margin-bottom:14px;}
+.tagbox .tb-row{display:flex;flex-wrap:wrap;gap:9px;justify-content:center;}
+.tagbox .tb-tag{border:1px solid var(--border);background:var(--panel2);border-radius:6px;padding:6px 11px;font-family:var(--mono);font-size:11.5px;font-weight:400;color:var(--text);}
+.tagbox .tb-tag .ck{color:var(--up);}
+.tagbox .tb-tag:not(.on) span.uk,.tagbox .tb-tag:not(.on) span.en{color:var(--text);}
+.tagbox .tb-tag.on{color:var(--up);}
+.tagbox .tb-tag.off{opacity:0.5;}
+
+/* flow chain */
+.chain{display:flex;align-items:stretch;gap:12px;margin-top:30px;flex-wrap:wrap;justify-content:center;}
+.chain-node{
+  flex:1 1 130px;min-width:120px;border:1px solid var(--border);background:var(--panel);
+  border-radius:8px;padding:18px 14px;text-align:center;
+}
+.chain-node.hot{border-top:2px solid var(--up);}
+.chain-node .n-name{font-family:var(--mono);font-size:12.5px;font-weight:700;letter-spacing:0.05em;color:var(--text);}
+.chain-node.hot .n-name{color:var(--up);}
+.chain-node .n-sub{margin-top:6px;font-size:11.5px;line-height:1.5;color:var(--accent);}
+.chain-arrow{display:flex;align-items:center;font-family:var(--mono);color:var(--faint);font-size:17px;}
+.chain.vertical{flex-direction:column;align-items:center;max-width:300px;margin:10px auto 0;gap:0;}
+.chain.vertical .chain-node{flex:0 0 auto;width:100%;min-width:0;padding:7px 14px;}
+.chain.vertical .chain-node .n-name{font-size:11.5px;}
+.chain.vertical .chain-node .n-sub{margin-top:2px;font-size:10px;line-height:1.3;}
+.chain.vertical .chain-arrow{transform:rotate(90deg);font-size:12px;height:12px;}
+@media (max-width:640px){.chain-arrow{transform:rotate(90deg);width:100%;justify-content:center;}}
+
+/* compare */
+.compare{display:flex;align-items:center;justify-content:center;gap:22px;flex-wrap:wrap;margin-top:30px;}
+.cbox{border:1px solid var(--border);background:var(--panel);border-radius:8px;padding:22px 28px;text-align:center;min-width:180px;}
+.cbox.before{opacity:0.55;}
+.cbox.after{border-top:2px solid var(--up);}
+.cbox .cb-k{font-family:var(--mono);font-size:10px;color:var(--accent);text-transform:uppercase;letter-spacing:0.09em;}
+.cbox .cb-v{margin-top:9px;font-size:15px;font-weight:700;}
+.cbox.after .cb-v{color:var(--up);}
+.c-arrow{font-family:var(--mono);font-size:20px;color:var(--faint);}
+.note{margin-top:26px;font-size:16.5px;font-style:italic;line-height:1.65;color:var(--muted);max-width:52ch;margin-left:auto;margin-right:auto;}
+@media (min-width:701px){ .note.ellipse-nowrap{max-width:none;white-space:nowrap;} }
+
+/* code / tree block — kept short, one line bold-highlighted */
+.code{
+  margin:26px auto 0;border:1px solid var(--border);background:var(--panel);border-radius:8px;
+  padding:16px 20px;overflow-x:auto;text-align:left;
+  max-width:min(100%,46ch);width:fit-content;
+}
+.code pre{font-family:var(--mono);font-size:13px;line-height:1.7;color:var(--text);white-space:pre;}
+.code pre b{color:var(--text);font-weight:700;}
+.code pre .g{color:var(--up);font-weight:700;}
+.code pre .a{color:var(--down);}
+.code pre .c{color:var(--faint);}
+.code.center-text pre{text-align:center;}
+
+/* stat row */
+.stats{display:flex;gap:18px;flex-wrap:wrap;justify-content:center;margin-top:30px;}
+.stat{border:1px solid var(--border);background:var(--panel);border-radius:8px;padding:12px 18px;min-width:110px;}
+.stat .st-v{font-family:var(--mono);font-size:20px;font-weight:700;color:var(--up);font-variant-numeric:tabular-nums;filter:blur(0);transition:filter .18s linear;}
+.stat .st-v.counting{filter:blur(3px);}
+.stat .st-k{margin-top:5px;font-family:var(--mono);font-size:10px;letter-spacing:0.09em;text-transform:uppercase;color:var(--accent);}
+
+/* live widget replicas — pulled from the app's own component styles */
+.widget{border:1px solid var(--border);background:var(--panel);border-radius:9px;padding:22px 24px;margin-top:8px;}
+
+.w-fills{display:grid;grid-template-columns:repeat(auto-fit,minmax(90px,1fr));gap:10px;}
+.w-fillcell{text-align:center;}
+.w-fillcell .fc-v{font-family:var(--mono);font-size:19px;font-weight:700;color:var(--text);font-variant-numeric:tabular-nums;}
+.w-fillcell.amber .fc-v{color:var(--accent);}
+.w-fillcell .fc-k{margin-top:5px;font-family:var(--mono);font-size:9.5px;letter-spacing:0.06em;text-transform:uppercase;color:var(--accent);}
+
+/* pull quote (reflection) */
+.pull{
+  font-family:var(--serif);font-style:italic;font-weight:400;
+  font-size:clamp(22px,3.6vw,36px);line-height:1.48;
+  max-width:42ch;margin:18px auto 0;color:var(--text);text-wrap:balance;
+  text-shadow:0 2px 16px rgba(0,0,0,0.6);
+}
+.pull::before{content:'\201C';color:var(--up);}
+.pull::after{content:'\201D';color:var(--up);}
+.chips{margin-top:32px;display:flex;flex-direction:column;gap:11px;align-items:center;}
+.chip{border:1px solid var(--border);background:var(--panel);border-radius:20px;padding:9px 17px;font-family:var(--mono);font-size:12px;color:var(--up);}
+
+/* CTA / contact row */
+.cta-row{margin-top:30px;display:flex;gap:14px;flex-wrap:wrap;justify-content:center;}
+.cta-btn{
+  display:inline-flex;align-items:center;gap:8px;
+  border:1px solid var(--border);border-radius:6px;padding:10px 18px;
+  font-family:var(--mono);font-size:12.5px;font-weight:400;letter-spacing:0.02em;
+  color:var(--text);background:var(--panel2);text-decoration:none;
+  transition:border-color .15s ease,color .15s ease;
+}
+.cta-btn:hover{border-color:var(--up);color:var(--up);}
+
+/* engineering-challenge rows (problem → solution, stacked) */
+.chal-list{max-width:760px;margin:30px auto 0;text-align:left;}
+.chal-row{display:flex;align-items:baseline;gap:20px;padding:15px 0;border-bottom:1px solid var(--border);}
+.chal-row:last-child{border-bottom:none;}
+.chal-p{flex:0 0 200px;font-family:var(--mono);font-size:11.5px;letter-spacing:0.02em;color:var(--muted);}
+.chal-s{flex:1;font-size:13.5px;line-height:1.55;color:var(--text);}
+.chal-s b{color:var(--up);font-weight:700;}
+@media (max-width:680px){.chal-row{flex-direction:column;gap:4px;}.chal-p{flex:none;}}
+
+/* ecosystem summary cards */
+.eco-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:16px;margin-top:30px;}
+@media (max-width:820px){.eco-grid{grid-template-columns:1fr;}}
+.eco-card{border:1px solid var(--border);border-top:3px solid var(--up);background:var(--panel);border-radius:8px;padding:22px 20px;text-align:left;}
+.eco-card .ec-name{margin-top:11px;font-size:15px;font-weight:700;}
+.eco-card .ec-role{margin-top:4px;font-family:var(--mono);font-size:10.5px;letter-spacing:0.04em;color:var(--accent);}
+.eco-card ul{margin-top:14px;list-style:none;display:flex;flex-direction:column;gap:7px;}
+.eco-card li{font-size:12.5px;line-height:1.5;color:var(--muted);padding-left:14px;position:relative;}
+.eco-card li::before{content:'—';position:absolute;left:0;color:var(--faint);}
+
+/* rain slides (game.html background) */
+.slide.rain{background:#0b0e11 radial-gradient(#181a20 1.4px, transparent 1.4px);background-size:14px 14px;}
+.rain-layer{position:absolute;inset:0;width:100%;height:100%;display:block;z-index:0;}
+.rain-fade{position:absolute;inset:0;background:linear-gradient(180deg,rgba(11,14,17,0.55) 0%,rgba(11,14,17,0.08) 40%,rgba(11,14,17,0.62) 100%);z-index:1;}
+.slide.rain .inner{position:relative;z-index:2;}
+.finale-q{
+  font-family:var(--serif);font-style:italic;font-weight:400;font-size:clamp(22px,3.6vw,36px);line-height:1.48;
+  max-width:42ch;margin:0 auto;text-wrap:balance;
+  text-shadow:0 2px 16px rgba(0,0,0,0.6);
+}
+.finale-q::before{content:'\201C';color:var(--up);}
+.finale-q::after{content:'\201D';color:var(--up);}
+.finale-sub{margin-top:24px;font-family:var(--mono);font-size:12px;font-weight:700;letter-spacing:0.16em;text-transform:uppercase;color:var(--up);}
+
+/* ============ side rail — Time-Machine-style vertical timeline ============ */
+.rail{
+  position:fixed;right:18px;top:50%;transform:translateY(-50%);z-index:60;
+  display:flex;flex-direction:column;align-items:flex-end;gap:0;
+  max-height:78vh;overflow-y:auto;overflow-x:visible;scrollbar-width:none;
+  padding:6px 4px;
+}
+.rail::-webkit-scrollbar{display:none;}
+.rail-tick{
+  appearance:none;border:0;background:transparent;cursor:pointer;
+  display:flex;align-items:center;justify-content:flex-end;gap:9px;
+  height:16px;flex:0 0 auto;padding:0;
+}
+.rail-tick .rt-num,
+.rail-tick .rt-label{
+  font-family:var(--mono);font-size:9.5px;letter-spacing:0.08em;text-transform:uppercase;
+  color:var(--faint);white-space:nowrap;opacity:0;transform:translateX(4px);
+  transition:opacity .15s ease,transform .15s ease,color .15s ease;
+}
+/* the index stays grey at every state — only the label picks up the accent */
+.rail-tick .rt-num{margin-right:-4px;}
+.rail-tick.chapter .rt-num,
+.rail-tick.chapter .rt-label{opacity:0.75;transform:none;}
+.rail-tick:hover .rt-num,
+.rail-tick:hover .rt-label{opacity:1;transform:none;}
+.rail-tick:hover .rt-label{color:var(--muted);}
+.rail-tick .rt-dot{
+  width:5px;height:5px;border-radius:50%;flex:0 0 auto;background:rgba(132,142,156,0.4);
+  transition:all 200ms var(--ease-out);
+}
+.rail-tick.chapter .rt-dot{width:6px;height:6px;background:var(--faint);}
+.rail-tick.active .rt-dot{width:9px;height:9px;background:var(--up);box-shadow:0 0 8px var(--up);}
+.rail-tick.active .rt-num{opacity:1;}
+.rail-tick.active .rt-label{opacity:1;color:var(--up);}
+@media (max-width:700px){
+  .rail{right:8px;}
+  .rail-tick .rt-num,
+  .rail-tick .rt-label{display:none;}
+  .rail-tick.active .rt-num{display:block;opacity:1;}
+  .rail-tick.active .rt-label{display:block;opacity:1;color:var(--up);}
+}
+
+.hint{
+  position:fixed;left:50%;transform:translateX(-50%);
+  bottom:22px;z-index:55;
+  font-family:var(--mono);font-size:9.5px;letter-spacing:0.14em;text-transform:uppercase;
+  color:var(--faint);pointer-events:none;
+  animation:hintPulse 3.4s ease-in-out infinite;
+}
+@keyframes hintPulse{0%,100%{opacity:0.35;}50%{opacity:0.85;}}
+body.moved .hint{opacity:0;transition:opacity .4s ease;animation:none;}
+
+@media (prefers-reduced-motion: reduce){*{animation:none !important;transition:none !important;}}
+</style>
+</head>
+<body>
+
+<div id="page" class="lang-uk">
+
+<nav class="nav">
+  <div></div>
+  <div class="nav-brand" aria-label="WEEKLY"><span>W</span><span>E</span><span>E</span><span>K</span><span>L</span><span>Y</span></div>
+  <div class="nav-right">
+    <div class="lang-toggle">
+      <button id="btnUk" class="active" type="button">УКР</button>
+      <button id="btnEn" type="button">ENG</button>
+    </div>
+  </div>
+</nav>
+
+<div class="deck" id="deck">
+
+  <!-- 00 — HERO [chapter: idea] -->
+  <section class="slide slide-bg" data-ch="idea">
+    <div class="slide-bg-img" style="background-image:url('img/bot_pres_01.gif');"></div>
+    <div class="inner centered">
+    <span class="eyebrow"><span class="uk">Кейс продукту</span><span class="en">Product case study</span></span>
+    <p class="hero-title">
+      <span class="uk">Головна задача проєкту<br>— створити «зарплатний бот».</span>
+      <span class="en">The goal of the project<br>— build a trading system that could become a reliable source of recurring income</span>
+    </p>
+    <p class="hero-sub">
+      <span class="uk">Не казино. Не хайп. Передбачуваний дохід —<br>як зарплата, тільки джерело: ринок.</span>
+      <span class="en">Not a casino. Not hype. A predictable income — a paycheck, sourced from the market.</span>
+    </p>
+    <div class="hero-meta">
+      <div><div class="k"><span class="uk">Автор</span><span class="en">Author</span></div><div class="v"><span class="uk">Скоробагатько Олександр</span><span class="en">Skorobagatko Oleksander</span></div></div>
+      <div><div class="k"><span class="uk">Роль</span><span class="en">Role</span></div><div class="v"><span class="uk">Соло — продукт і код</span><span class="en">Solo — product &amp; code</span></div></div>
+      <div><div class="k"><span class="uk">Термін</span><span class="en">Timeline</span></div><div class="v"><span class="uk">4 місяці</span><span class="en">4 months</span></div></div>
+      <div><div class="k"><span class="uk">Стек</span><span class="en">Stack</span></div><div class="v">Vanilla JS · Firebase</div></div>
+    </div>
+  </div></section>
+
+  <!-- 00b — MY ROLE [idea] -->
+  <section class="slide" data-ch="idea"><div class="inner centered">
+    <div class="kicker"><span class="uk">Хто це зробив</span><span class="en">Who built this</span></div>
+    <h2 class="s-title"><span class="uk">Один розробник. <span class="hl">Увесь стек.</span></span><span class="en">One developer. The <span class="hl">entire stack.</span></span></h2>
+    <p class="s-body"><span class="uk">Продукт-дизайн, інтерфейс, бекенд, торговий рушій та інфраструктура — від першого рядка коду до продакшену.</span><span class="en">Product design, interface, backend, trading engine, and infrastructure — from the first line of code to production.</span></p>
+    <div class="tagbox">
+      <div class="tb-title"><span class="uk">Зона відповідальності</span><span class="en">Areas of responsibility</span></div>
+      <div class="tb-row">
+        <span class="tb-tag"><span class="ck">✓︎</span> <span class="uk">Продуктовий дизайн</span><span class="en">Product design</span></span>
+        <span class="tb-tag"><span class="ck">✓︎</span> UI/UX</span>
+        <span class="tb-tag"><span class="ck">✓︎</span> <span class="uk">Фронтенд</span><span class="en">Frontend</span></span>
+        <span class="tb-tag"><span class="ck">✓︎</span> <span class="uk">Бекенд</span><span class="en">Backend</span></span>
+        <span class="tb-tag"><span class="ck">✓︎</span> <span class="uk">Архітектура БД</span><span class="en">Database architecture</span></span>
+        <span class="tb-tag"><span class="ck">✓︎</span> <span class="uk">Торговий рушій</span><span class="en">Trading engine</span></span>
+        <span class="tb-tag"><span class="ck">✓︎</span> <span class="uk">Telegram-бот</span><span class="en">Telegram bot</span></span>
+        <span class="tb-tag"><span class="ck">✓︎</span> Telegram Mini App</span>
+        <span class="tb-tag"><span class="ck">✓︎</span> <span class="uk">Хмарна інфраструктура</span><span class="en">Cloud infrastructure</span></span>
+        <span class="tb-tag"><span class="ck">✓︎</span> <span class="uk">Деплой</span><span class="en">Deployment</span></span>
+        <span class="tb-tag"><span class="ck">✓︎</span> <span class="uk">Оптимізація продуктивності</span><span class="en">Performance optimization</span></span>
+      </div>
+    </div>
+  </div></section>
+
+  <!-- 00c — BY THE NUMBERS [idea] -->
+  <section class="slide" data-ch="idea"><div class="inner centered">
+    <div class="kicker"><span class="uk">Масштаб</span><span class="en">Scale</span></div>
+    <h2 class="s-title"><span class="uk">Цифри, які варто <span class="hl">побачити</span></span><span class="en">Numbers worth <span class="hl">seeing</span></span></h2>
+    <div class="stats">
+      <div class="stat"><div class="st-v">4</div><div class="st-k"><span class="uk">місяці</span><span class="en">months</span></div></div>
+      <div class="stat"><div class="st-v">36 000+</div><div class="st-k"><span class="uk">рядків коду</span><span class="en">lines of code</span></div></div>
+      <div class="stat"><div class="st-v">3</div><div class="st-k"><span class="uk">застосунки</span><span class="en">applications</span></div></div>
+      <div class="stat"><div class="st-v">49</div><div class="st-k"><span class="uk">автотестів</span><span class="en">automated tests</span></div></div>
+      <div class="stat"><div class="st-v">3</div><div class="st-k"><span class="uk">інтеграції з біржами</span><span class="en">exchange integrations</span></div></div>
+    </div>
+    <p class="note ellipse-nowrap"><span class="uk">Telegram-бот · Mini App · десктопна панель бота — три поверхні, одна логіка рішень.</span><span class="en">Telegram bot · Mini App · desktop bot console — three surfaces, one decision engine.</span></p>
+  </div></section>
+
+  <!-- 00d — ARCHITECTURE [idea] -->
+  <section class="slide" data-ch="idea"><div class="inner centered">
+    <div class="kicker amber"><span class="uk">Архітектура</span><span class="en">Architecture</span></div>
+    <h2 class="s-title"><span class="uk">Один потік рішень, <span class="hl">сім</span> рівнів</span><span class="en">One decision flow, <span class="hl">seven</span> layers</span></h2>
+    <div class="chain vertical">
+      <div class="chain-node"><div class="n-name">Exchange</div><div class="n-sub"><span class="uk">ринкові дані й ордери</span><span class="en">market data &amp; orders</span></div></div>
+      <div class="chain-arrow">→</div>
+      <div class="chain-node"><div class="n-name">Trading Engine</div><div class="n-sub"><span class="uk">рушій рішень</span><span class="en">decision engine</span></div></div>
+      <div class="chain-arrow">→</div>
+      <div class="chain-node"><div class="n-name">Position Manager</div><div class="n-sub"><span class="uk">керування позицією</span><span class="en">position lifecycle</span></div></div>
+      <div class="chain-arrow">→</div>
+      <div class="chain-node"><div class="n-name">Journal</div><div class="n-sub"><span class="uk">аналітика</span><span class="en">analytics</span></div></div>
+      <div class="chain-arrow">→</div>
+      <div class="chain-node"><div class="n-name">Firebase</div><div class="n-sub"><span class="uk">стан і синхронізація</span><span class="en">state &amp; sync</span></div></div>
+      <div class="chain-arrow">→</div>
+      <div class="chain-node"><div class="n-name">Telegram Bot</div><div class="n-sub"><span class="uk">сповіщення й керування</span><span class="en">alerts &amp; control</span></div></div>
+      <div class="chain-arrow">→</div>
+      <div class="chain-node hot"><div class="n-name">Mini App</div><div class="n-sub"><span class="uk">інтерфейс</span><span class="en">interface</span></div></div>
+    </div>
+  </div></section>
+
+  <!-- 00e — TECH STACK [idea] -->
+  <section class="slide" data-ch="idea"><div class="inner centered">
+    <div class="kicker"><span class="uk">Технології</span><span class="en">Technologies</span></div>
+    <h2 class="s-title"><span class="uk">Реальний стек, <span class="hl">без прикрас</span></span><span class="en">The real technology stack. <span class="hl">No marketing</span>.</span></h2>
+    <p class="s-body" style="max-width:78ch;"><span class="uk">Свідомий вибір під це завдання: нуль build-кроку — правиш файл, і сервер за секунду вже його роздає. Для торгового бота, де кожна хвилина простою коштує грошей, це важливіше за зручність фреймворку. Патерни ті самі (модулі, тести, розділення шарів) — просто без транспіляції поверх них.</span><span class="en">A deliberate choice for this task: zero build step — edit the file, the server serves it a second later. For a trading bot, where every minute of downtime costs money, that matters more than framework convenience. Same patterns underneath (modules, tests, layered separation) — just without a transpile step on top.</span></p>
+    <div class="tagbox">
+      <div class="tb-row">
+        <span class="tb-tag">JavaScript (Vanilla) · HTML/CSS</span>
+        <span class="tb-tag">Firebase — Cloud Functions v2 · Firestore · Auth</span>
+        <span class="tb-tag">Telegram Bot API · Mini Apps</span>
+        <span class="tb-tag">TradingView — Pine Script</span>
+        <span class="tb-tag">Bybit · Binance · BingX REST</span>
+        <span class="tb-tag">Canvas · WebGL2</span>
+        <span class="tb-tag">Git</span>
+        <span class="tb-tag">node:test</span>
+      </div>
+    </div>
+  </div></section>
+
+  <!-- 00f — AI WORKFLOW [idea] -->
+  <section class="slide" data-ch="idea"><div class="inner centered">
+    <div class="kicker amber"><span class="uk">Чесно про AI</span><span class="en">Honest about AI</span></div>
+    <h2 class="s-title"><span class="uk">AI писав рядки. <span class="hl">Рішення</span> — мої.</span><span class="en">AI generated code. I made the <span class="hl">engineering decisions</span>.</span></h2>
+    <p class="s-body"><span class="uk">Так, значну частину коду написав AI-асистент. Це не применшує роботу — це інший навик: тримати архітектуру, ставити правильні обмеження і перевіряти кожен результат, а не просто приймати його.</span><span class="en">Yes, an AI assistant wrote a large share of the code. That doesn't shrink the work — it's a different skill: holding the architecture, setting the right constraints, and verifying every result instead of just accepting it.</span></p>
+    <div class="ncards">
+      <div class="ncard">
+        <div class="nc-head"><span class="nc-num">1</span><span class="nc-title"><span class="uk">Що делегую</span><span class="en">What I delegate</span></span></div>
+        <p class="nc-desc"><span class="uk">Реалізацію за чіткою специфікацією, рефакторинг, повторювані патерни, першу чернетку нової фічі.</span><span class="en">Implementation against a clear spec, refactors, repetitive patterns, the first draft of a new feature.</span></p>
+      </div>
+      <div class="ncard alt">
+        <div class="nc-head"><span class="nc-num">2</span><span class="nc-title"><span class="uk">Що контролюю сам</span><span class="en">What I keep control of</span></span></div>
+        <p class="nc-desc"><span class="uk">Архітектурні рішення, ризик-логіку, паритет бектест↔live — і кожен PR читаю рядок за рядком, а не «виглядає ок».</span><span class="en">Architecture decisions, risk logic, backtest↔live parity — and I read every PR line by line, not just "looks fine".</span></p>
+      </div>
+    </div>
+    <p class="note"><span class="uk">49 тестів існують саме тому, що я не довіряю AI (і собі) на слово — довіряю лише червоному/зеленому в консолі.</span><span class="en">49 tests exist precisely because I don't take AI (or myself) at its word — only the red/green in the console.</span></p>
+  </div></section>
+
+  <!-- 01 — LOG day 01 [idea] -->
+  <section class="slide" data-ch="idea"><div class="inner q-slide">
+    <div class="q-time">day 01</div>
+    <p class="q-text">
+      <span class="uk">5 лютого 2026 року вийшов GPT Codex.<br>Вже в березні я спробував написати простий калькулятор маржі<br>— вийшло з першого разу, захопило!<br>І я почав гратись.</span>
+      <span class="en">On February 5, 2026, GPT Codex came out.<br>By March I'd already tried building a simple margin calculator<br>— it worked on the first try, and I loved it!<br>So I kept playing.</span>
+    </p>
+  </div></section>
+
+  <!-- 02 — workspace [idea] -->
+  <section class="slide" data-ch="idea">
+    <div class="inner">
+    <div class="split wide-device">
+      <div class="device">
+        <div class="frame-desktop">
+          <div class="fbar"><i></i><i></i><i></i></div>
+          <div class="fbody fbody-img shot-carousel" data-shots="img/bot_pres_04.webp,img/bot_pres_03.webp"></div>
+          <div class="frame-cap"><span class="uk">index.html — вікна тягаються й згортаються: своєрідний робочий простір, як міні-десктоп у браузері</span><span class="en">index.html — draggable, collapsible windows: a workspace of its own, like a mini desktop right in the browser</span></div>
+        </div>
+        <div class="shot-dots"></div>
+      </div>
+      <div class="copy">
+        <div class="kicker"><span class="uk">Звідки все почалось</span><span class="en">Where it started</span></div>
+        <h2 class="s-title"><span class="uk">Не план. <span class="hl">Пісочниця.</span></span><span class="en">Not a plan. <span class="hl">A sandbox.</span></span></h2>
+        <p class="s-body">
+          <span class="uk">Робочий простір, вікна, папки, згортання — усе, що лізло в голову, я просто робив. Жодної стратегії, лише цікавість.</span>
+          <span class="en">A workspace, windows, folders, collapsing panels — whatever crossed my mind, I just built. No strategy, only curiosity.</span>
+        </p>
+      </div>
+    </div>
+  </div></section>
+
+  <!-- 03 — LOG journal idea [idea] -->
+  <section class="slide" data-ch="idea"><div class="inner q-slide">
+    <div class="q-time">week 02</div>
+    <p class="q-text">
+      <span class="uk">Далі прийшла ідея<br>— журнал для трейдерів.<br>Аналогів у світі небагато,<br>а тим паче українських.</span>
+      <span class="en">Then came the idea — a trading journal. There aren't many in the world, let alone Ukrainian ones.</span>
+    </p>
+  </div></section>
+
+  <!-- 04 — journal [idea] -->
+  <section class="slide" data-ch="idea"><div class="inner">
+    <div class="split rev wide-device">
+      <div class="device">
+        <div class="frame-desktop">
+          <div class="fbar"><i></i><i></i><i></i></div>
+          <div class="fbody fbody-img shot-carousel" data-shots="img/bot_pres_02.gif" style="aspect-ratio:1764/1000;"></div>
+          <div class="frame-cap"><span class="uk">Журнал угод — тижневий підсумок: калькулятор маржі, крива еквіті, календар PnL і ще кілька віджетів — до 10 на одному екрані</span><span class="en">The trade journal — weekly summary: margin calculator, equity curve, PnL calendar, and a few more widgets — up to 10 on one screen</span></div>
+        </div>
+        <div class="shot-dots"></div>
+      </div>
+      <div class="copy">
+        <div class="kicker"><span class="uk">Журнал</span><span class="en">The journal</span></div>
+        <h2 class="s-title"><span class="uk">Порожня <span class="hl">ніша</span>, а не порожня фіча!</span><span class="en">An empty <span class="hl">niche</span>, not an empty feature!</span></h2>
+        <p class="s-body">
+          <span class="uk">Місце, де трейдер бачить свою дисципліну числами, а не відчуттями.</span>
+          <span class="en">A place where a trader sees their discipline in numbers, not feelings.</span>
+        </p>
+      </div>
+    </div>
+  </div></section>
+
+  <!-- 05 — LOG indicator [strategy] -->
+  <section class="slide" data-ch="strategy"><div class="inner q-slide">
+    <div class="q-time">month 01</div>
+    <p class="q-text">
+      <span class="uk">Натрапив на інформацію,<br>що середньодобова волатильність<br>EUR/USD — 0,5%.<br>Написав індикатор на Pine,<br>підключив стратегію<br>— і все запрацювало.</span>
+      <span class="en">I came across the fact<br>that EUR/USD's average daily<br>volatility is 0.5%.<br>Wrote an indicator in Pine,<br>wired up a strategy<br>— and it all worked.</span>
+    </p>
+  </div></section>
+
+  <!-- 06 — strategy concept [strategy] -->
+  <section class="slide" data-ch="strategy"><div class="inner centered">
+    <div class="kicker"><span class="uk">Стратегія</span><span class="en">The strategy</span></div>
+    <h2 class="s-title"><span class="uk">Полювання на <span class="hl">хвости</span> спокійного ринку</span><span class="en">Hunting the <span class="hl">tails</span> of a calm market</span></h2>
+    <p class="s-body">
+      <span class="uk">Бот не жене за моментумом. Він чекає, поки ціна залізе в крайню точку діапазону — і ставить на повернення до середини.</span>
+      <span class="en">The bot doesn't chase momentum. It waits for price to poke into the far edge of the range — then bets on the snap back to the middle.</span>
+    </p>
+    <div class="chain">
+      <div class="chain-node"><div class="n-name">H1</div><div class="n-sub"><span class="uk">визначає діапазон</span><span class="en">defines the range</span></div></div>
+      <div class="chain-arrow">→</div>
+      <div class="chain-node"><div class="n-name">M5</div><div class="n-sub"><span class="uk">ловить момент входу</span><span class="en">catches the entry</span></div></div>
+      <div class="chain-arrow">→</div>
+      <div class="chain-node hot"><div class="n-name"><span class="uk">СЕРЕДИНА</span><span class="en">MIDLINE</span></div><div class="n-sub"><span class="uk">ціль виходу</span><span class="en">the exit target</span></div></div>
+    </div>
+  </div></section>
+
+  <!-- 07 — strategy mechanics [strategy] -->
+  <section class="slide" data-ch="strategy"><div class="inner centered">
+    <div class="kicker"><span class="uk">Під капотом</span><span class="en">Under the hood</span></div>
+    <h2 class="s-title"><span class="uk">Як приймається <span class="hl">рішення</span></span><span class="en">How the <span class="hl">decision</span> is made</span></h2>
+    <div class="ncards">
+      <div class="ncard">
+        <div class="nc-head"><span class="nc-num">1</span><span class="nc-title"><span class="uk">Режим і вхід</span><span class="en">Regime &amp; entry</span></span></div>
+        <p class="nc-desc"><span class="uk">ADX · ATR · Bollinger → setupScore 0–100, торгуємо тільки коли ринок спокійний. Вхід — 3 ступені по краю каналу, підтверджені RSI і pin-баром.</span><span class="en">ADX · ATR · Bollinger → setupScore 0–100, trade only when calm. Entry: 3 staggered levels at the edge, confirmed by RSI and a pin-bar.</span></p>
+      </div>
+      <div class="ncard alt">
+        <div class="nc-head"><span class="nc-num">2</span><span class="nc-title"><span class="uk">Керування і вихід</span><span class="en">Management &amp; exit</span></span></div>
+        <p class="nc-desc"><span class="uk">До 3 доливів глибше в хвіст, зупиняється при тренді. Вихід — TP на середині, стоп структурний: закриття за межею зони.</span><span class="en">Up to 3 adds deeper into the tail, halts on a trend. Exit: TP at midline, stop is structural — a close beyond the zone.</span></p>
+      </div>
+    </div>
+  </div></section>
+
+  <!-- 08 — LOG cluster [strategy] -->
+  <section class="slide" data-ch="strategy"><div class="inner q-slide">
+    <div class="q-time">month 01</div>
+    <p class="q-text">
+      <span class="uk">Спочатку бот планувався як кластерний.<br>Але дослідження показали —<br>надто великі ризики, це нам не підходить.</span>
+      <span class="en">At first the bot was planned as a cluster bot.<br>But research showed —<br>the risk was too high,<br>it didn't fit.</span>
+    </p>
+  </div></section>
+
+  <!-- 09 — rejected [strategy] -->
+  <section class="slide" data-ch="strategy"><div class="inner centered">
+    <div class="kicker"><span class="uk">Перша відмова</span><span class="en">The first no</span></div>
+    <h2 class="s-title"><span class="uk">Відхилено — і це теж <span class="hl">рішення</span></span><span class="en">Rejected — and that's a <span class="hl">decision</span> too</span></h2>
+    <div class="compare">
+      <div class="cbox before">
+        <div class="cb-k"><span class="uk">Спроба №1</span><span class="en">Attempt #1</span></div>
+        <div class="cb-v"><span class="uk">Кластерний бот</span><span class="en">Cluster bot</span></div>
+      </div>
+      <div class="c-arrow">→</div>
+      <div class="cbox after">
+        <div class="cb-k"><span class="uk">Тести показали</span><span class="en">Testing showed</span></div>
+        <div class="cb-v"><span class="uk">завеликий ризик</span><span class="en">outsized risk</span></div>
+      </div>
+    </div>
+    <p class="pull"><span class="uk">Не кожна ідея, що працює на папері, заслуговує на реальні гроші.</span><span class="en">Not every idea that works on paper deserves real money.</span></p>
+  </div></section>
+
+  <!-- 10 — LOG webhook [strategy] -->
+  <section class="slide" data-ch="strategy"><div class="inner q-slide">
+    <div class="q-time">month 02</div>
+    <p class="q-text">
+      <span class="uk">Webhook TradingView не підійшов:<br>висока вартість і ліміти.<br>Тому вирішив створити власні графіки<br>та власний webhook для роботи бота.</span>
+      <span class="en">TradingView's webhook didn't fit:<br>high cost and limits.<br>So I decided to build my own charts<br>and my own webhook for the bot.</span>
+    </p>
+  </div></section>
+
+  <!-- 11 — own infra [strategy] -->
+  <section class="slide" data-ch="strategy"><div class="inner">
+    <div class="split rev wide-device">
+      <div class="device">
+        <div class="frame-desktop">
+          <div class="fbar"><i></i><i></i><i></i></div>
+          <div class="fbody fbody-img shot-carousel" data-shots="img/bot_pres_05.gif" style="aspect-ratio:1768/1000;"></div>
+          <div class="frame-cap"><span class="uk">Власні графіки бота — без TradingView</span><span class="en">The bot's own charts — no TradingView</span></div>
+        </div>
+        <div class="shot-dots"></div>
+      </div>
+      <div class="copy">
+        <div class="kicker"><span class="uk">Незалежність</span><span class="en">Independence</span></div>
+        <h2 class="s-title"><span class="uk">Перестав <span class="hl">орендувати</span> чужу інфраструктуру</span><span class="en">Stopped <span class="hl">renting</span> someone else's infrastructure</span></h2>
+        <p class="s-body">
+          <span class="uk">Свої графіки, свій webhook, свій рушій індикаторів — жодних лімітів і чужої ціни за кожен сигнал.</span>
+          <span class="en">Own charts, own webhook, own indicator engine — no limits, no per-signal pricing.</span>
+        </p>
+      </div>
+    </div>
+  </div></section>
+
+  <!-- 12 — LOG iteration [trust] -->
+  <section class="slide" data-ch="trust"><div class="inner q-slide">
+    <div class="q-time">month 02</div>
+    <p class="q-text">
+      <span class="uk">Перебір індикаторів,<br>зміна стратегії, додаткові фільтри,<br>видалення зайвого.<br>Згодом бектести почали<br>давати перші позитивні результати.</span>
+      <span class="en">Trying indicators,<br>reshaping the strategy, adding filters,<br>cutting what didn't help.<br>Eventually the backtests started<br>showing the first positive results.</span>
+    </p>
+  </div></section>
+
+  <!-- 12b — backtest window [trust] -->
+  <section class="slide" data-ch="trust"><div class="inner">
+    <div class="split wide-device">
+      <div class="device">
+        <div class="frame-desktop">
+          <div class="fbar"><i></i><i></i><i></i></div>
+          <div class="fbody fbody-img shot-carousel" data-shots="img/bot_pres_11.png,img/bot_pres_12.png" style="aspect-ratio:2732/1504;"></div>
+          <div class="frame-cap"><span class="uk">Вікно бектесту — угоди, еквіті, метрики</span><span class="en">The backtest window — trades, equity, metrics</span></div>
+        </div>
+        <div class="shot-dots"></div>
+      </div>
+      <div class="copy">
+        <div class="kicker"><span class="uk">Інструмент</span><span class="en">The tool</span></div>
+        <h2 class="s-title"><span class="uk">Власний <span class="hl">бектестер</span>, а не чужий сервіс</span><span class="en">My own <span class="hl">backtester</span>, not someone else's service</span></h2>
+        <p class="s-body">
+          <span class="uk">Той самий код рішень, що торгує в live, проганяється по історії — угода за угодою, з комісіями, слипейджем і лімітними ордерами. Звідси беруться всі цифри, які ви бачили далі: WR, просідання, розподіл серій.</span>
+          <span class="en">The same decision code that trades live is replayed over history — trade by trade, with fees, slippage and limit orders. Every number in the slides that follow comes from here: win rate, drawdown, streak distribution.</span>
+        </p>
+      </div>
+    </div>
+  </div></section>
+
+  <!-- 13 — filters [trust] -->
+  <section class="slide" data-ch="trust"><div class="inner centered">
+    <div class="kicker"><span class="uk">Пошук edge</span><span class="en">The search for edge</span></div>
+    <h2 class="s-title"><span class="uk">П'ять фільтрів, що ріжуть <span class="hl">слабкі</span> сигнали</span><span class="en">Five filters that cut <span class="hl">weak</span> signals</span></h2>
+    <div class="tagbox">
+      <div class="tb-title"><span class="uk">Кожен фільтр — окремий тумблер, усі опційні</span><span class="en">Each filter is its own toggle, all optional</span></div>
+      <div class="tb-row">
+        <span class="tb-tag">VWAP <span class="uk">— далеко від середньої</span><span class="en">— too far from mean</span></span>
+        <span class="tb-tag">RVOL <span class="uk">— тихий обсяг</span><span class="en">— quiet volume</span></span>
+        <span class="tb-tag"><span class="uk">Свічка</span><span class="en">Candle</span> — <span class="uk">довгий фітіль</span><span class="en">long wick</span></span>
+        <span class="tb-tag">EMA <span class="uk">— тренд проти угоди</span><span class="en">— trend against trade</span></span>
+        <span class="tb-tag"><span class="uk">Дистанція</span><span class="en">Distance</span> — <span class="uk">немає простору</span><span class="en">no room left</span></span>
+      </div>
+    </div>
+  </div></section>
+
+  <!-- 14 — signal scoring code [trust] -->
+  <section class="slide" data-ch="trust"><div class="inner centered">
+    <div class="kicker amber"><span class="uk">Під капотом · signal-filter</span><span class="en">Under the hood · signal-filter</span></div>
+    <h2 class="s-title"><span class="uk">Фільтр не забороняє — він <span class="hl">голосує</span></span><span class="en">The filter doesn't veto — it <span class="hl">votes</span></span></h2>
+    <p class="s-body"><span class="uk">Кожна перевірка додає або віднімає бали. Сигнал живе, тільки якщо сума перетнула поріг — в одному коді для браузера й сервера.</span><span class="en">Each check adds or subtracts points. The signal survives only past the threshold — one shared code for browser and server.</span></p>
+    <div class="code"><pre>score = sig.score <span class="g">+ vwapCheck</span> <span class="a">± vwapWeight</span>
+                  <span class="g">+ rvolCheck</span> <span class="a">± rvolWeight</span>
+                  <span class="g">+ candleCheck</span> <span class="a">± candleWeight</span>
+
+<b><span class="a">if (score &lt; threshold) → SKIP</span></b></pre></div>
+  </div></section>
+
+  <!-- 15 — LOG parity/DRY [trust] -->
+  <section class="slide" data-ch="trust"><div class="inner q-slide">
+    <div class="q-time">month 03</div>
+    <p class="q-text">
+      <span class="uk">Паралельно почав перевіряти паритет<br>між бектестом і live.<br>Так з'явився DRY — режим,<br>що імітує реальну торгівлю<br>без використання реальних грошей.</span>
+      <span class="en">In parallel I started checking parity<br>between backtest and live.<br>That's how DRY was born — a mode<br>that simulates real trading<br>without using real money.</span>
+    </p>
+  </div></section>
+
+  <!-- 16 — optimizer methods [trust] -->
+  <section class="slide" data-ch="trust"><div class="inner centered">
+    <div class="kicker"><span class="uk">Крок 1 — чи чесний сам бектест</span><span class="en">Step 1 — is the backtest honest</span></div>
+    <h2 class="s-title"><span class="uk">Чотири питання до <span class="hl">одного</span> конфіга</span><span class="en">Four questions, <span class="hl">one</span> config</span></h2>
+    <div class="ncards">
+      <div class="ncard">
+        <div class="nc-head"><span class="nc-num">1</span><span class="nc-title">Coord Descent ×3</span></div>
+        <p class="nc-desc"><span class="uk">Який набір параметрів найкращий? ~200 бектестів по 18 осях.</span><span class="en">Which parameter set is best? ~200 backtests, 18 axes.</span></p>
+      </div>
+      <div class="ncard">
+        <div class="nc-head"><span class="nc-num">2</span><span class="nc-title">Walk-Forward</span></div>
+        <p class="nc-desc"><span class="uk">Чи не перенавчений сам пошук? Оптимізуй на минулому — тестуй на невидимому.</span><span class="en">Is the search itself overfit? Optimize on the past, test on the unseen.</span></p>
+      </div>
+      <div class="ncard alt">
+        <div class="nc-head"><span class="nc-num">3</span><span class="nc-title">Verify Segments</span></div>
+        <p class="nc-desc"><span class="uk">Завжди чи пощастило з місяцем? Норма — понад 70% відрізків у плюс.</span><span class="en">Always, or one lucky month? Pass = 70%+ of segments profitable.</span></p>
+      </div>
+      <div class="ncard alt">
+        <div class="nc-head"><span class="nc-num">4</span><span class="nc-title">Monte Carlo</span></div>
+        <p class="nc-desc"><span class="uk">А якби угоди йшли в іншому порядку? 500 сценаріїв замість одного.</span><span class="en">What if trades came in another order? 500 scenarios instead of one.</span></p>
+      </div>
+    </div>
+  </div></section>
+
+  <!-- 17 — optimizer pipeline [trust] -->
+  <section class="slide" data-ch="trust"><div class="inner centered">
+    <div class="kicker amber"><span class="uk">Під капотом · пайплайн допуску</span><span class="en">Under the hood · the admission pipeline</span></div>
+    <h2 class="s-title"><span class="uk">Конфіг не потрапляє в <span class="hl">LIVE</span>, поки не пройде <span class="hl">все</span></span><span class="en">No config reaches <span class="hl">LIVE</span> until it clears <span class="hl">everything</span></span></h2>
+    <div class="chain vertical">
+      <div class="chain-node"><div class="n-name">AUTO+</div></div>
+      <div class="chain-arrow">→</div>
+      <div class="chain-node"><div class="n-name">CANDIDATES</div></div>
+      <div class="chain-arrow">→</div>
+      <div class="chain-node"><div class="n-name">WALK-FORWARD</div></div>
+      <div class="chain-arrow">→</div>
+      <div class="chain-node"><div class="n-name">VALIDATED</div></div>
+      <div class="chain-arrow">→</div>
+      <div class="chain-node"><div class="n-name">VERIFY SEGMENTS</div></div>
+      <div class="chain-arrow">→</div>
+      <div class="chain-node hot"><div class="n-name">● LIVE READY</div></div>
+    </div>
+  </div></section>
+
+  <!-- 18 — monte carlo [trust] -->
+  <section class="slide" data-ch="trust"><div class="inner centered">
+    <div class="kicker"><span class="uk">Monte Carlo</span><span class="en">Monte Carlo</span></div>
+    <h2 class="s-title"><span class="uk">Бектест показує одну історію. Ринок міг дати <span class="hl">будь-яку</span>.</span><span class="en">One backtest shows one history. The market could have given <span class="hl">any</span>.</span></h2>
+    <p class="s-body"><span class="uk">Перемішуємо угоди 500 разів блоками, не поодинці — щоб зберегти серії програшів. Саме серії вбивають рахунок.</span><span class="en">We reshuffle trades 500 times in blocks, not one by one — so losing streaks survive. Streaks kill accounts.</span></p>
+    <div class="stats">
+      <div class="stat"><div class="st-v">500</div><div class="st-k"><span class="uk">сценаріїв</span><span class="en">scenarios</span></div></div>
+      <div class="stat"><div class="st-v">DD 95%</div><div class="st-k"><span class="uk">реальний запас</span><span class="en">real reserve</span></div></div>
+      <div class="stat"><div class="st-v">≥80%</div><div class="st-k"><span class="uk">прибуткових</span><span class="en">profitable</span></div></div>
+    </div>
+  </div></section>
+
+  <!-- 19 — trust ladder [trust] -->
+  <section class="slide" data-ch="trust"><div class="inner centered">
+    <div class="kicker"><span class="uk">Крок 2 — чи live робить те саме</span><span class="en">Step 2 — does live do the same</span></div>
+    <h2 class="s-title"><span class="uk">Драбина <span class="hl">довіри</span></span><span class="en">The trust <span class="hl">ladder</span></span></h2>
+    <div class="chain">
+      <div class="chain-node"><div class="n-name">BACKTEST</div><div class="n-sub"><span class="uk">формула на історії</span><span class="en">the formula, on history</span></div></div>
+      <div class="chain-arrow">→</div>
+      <div class="chain-node"><div class="n-name">DRY</div><div class="n-sub"><span class="uk">справжні ціни, несправжні гроші</span><span class="en">real prices, fake money</span></div></div>
+      <div class="chain-arrow">→</div>
+      <div class="chain-node hot"><div class="n-name">LIVE</div><div class="n-sub"><span class="uk">реальні угоди</span><span class="en">real trades</span></div></div>
+    </div>
+    <p class="note"><span class="uk">Кожна сходинка має збігтись із попередньою. Розбіжність — це баг, а не «ринок такий».</span><span class="en">Every step must match the one before it. A gap is a bug, not "that's just the market".</span></p>
+  </div></section>
+
+  <!-- 20 — parity code [trust] -->
+  <section class="slide" data-ch="trust"><div class="inner centered">
+    <div class="kicker amber"><span class="uk">Під капотом · один код рішень</span><span class="en">Under the hood · one decision code</span></div>
+    <h2 class="s-title"><span class="uk">Два середовища, <span class="hl">жодного</span> дублювання</span><span class="en">Two runtimes, <span class="hl">zero</span> duplication</span></h2>
+    <p class="s-body"><span class="uk">Браузер і сервер імпортують ті самі модулі. Тести пришпилюють кожне число.</span><span class="en">Browser and server import the same modules. Tests pin every number.</span></p>
+    <div class="code center-text"><pre><b>trading-engine.js</b>  <span class="c">SL/TP/ADD, PnL</span>
+<b>signal-filter.js</b>  <span class="c"><span class="uk">фільтр сигналу</span><span class="en">signal filter</span></span>
+
+<span class="g">49 tests · &lt;0.1s</span>
+<span class="a"><span class="uk">червоний тест = деплой скасовано</span><span class="en">a red test = deploy cancelled</span></span></pre></div>
+  </div></section>
+
+  <!-- 21 — LOG ensemble [bot] -->
+  <section class="slide" data-ch="bot"><div class="inner q-slide">
+    <div class="q-time">month 03</div>
+    <p class="q-text">
+      <span class="uk">Один бот не здатний забезпечити<br>стабільний результат.<br>Потрібно декілька ботів,<br>які працюють на різних парах.<br>Окремі instances виявилися занадто<br>складними для реалізації,<br>тому було обрано рішення<br>створювати окремі акаунти.</span>
+      <span class="en">One bot can't deliver<br>a stable result.<br>You need several bots<br>working on different pairs.<br>Separate instances turned out<br>too complex to implement,<br>so the decision was to<br>create separate accounts instead.</span>
+    </p>
+  </div></section>
+
+  <!-- 22 — ensemble [bot] -->
+  <section class="slide" data-ch="bot"><div class="inner centered">
+    <div class="kicker"><span class="uk">Ансамбль</span><span class="en">The ensemble</span></div>
+    <h2 class="s-title"><span class="uk">Один бот — шум. <span class="hl">Декілька</span> — сигнал.</span><span class="en">One bot is noise. <span class="hl">Several</span> are a signal.</span></h2>
+    <div class="compare">
+      <div class="cbox before">
+        <div class="cb-k"><span class="uk">Було</span><span class="en">Before</span></div>
+        <div class="cb-v"><span class="uk">1 бот · 1 пара</span><span class="en">1 bot · 1 pair</span></div>
+      </div>
+      <div class="c-arrow">→</div>
+      <div class="cbox after">
+        <div class="cb-k"><span class="uk">Стало</span><span class="en">After</span></div>
+        <div class="cb-v"><span class="uk">4 боти · 4 акаунти</span><span class="en">4 bots · 4 accounts</span></div>
+      </div>
+    </div>
+  </div></section>
+
+  <!-- 23 — architecture tree [bot] -->
+  <section class="slide" data-ch="bot"><div class="inner centered">
+    <div class="kicker amber"><span class="uk">Під капотом · структура</span><span class="en">Under the hood · structure</span></div>
+    <h2 class="s-title"><span class="uk">Що з чого <span class="hl">складається</span></span><span class="en">What it's made <span class="hl">of</span></span></h2>
+    <div class="code"><pre>public/
+├── <b>index.html</b>  <span class="c"><span class="uk">журнал</span><span class="en">journal</span></span>
+├── <b>bot.html</b>    <span class="c"><span class="uk">бот</span><span class="en">bot</span></span>
+├── <b>m.html</b>      <span class="c">Mini App</span>
+├── <b>game.html</b>   <span class="c"><span class="uk">гра</span><span class="en">game</span></span>
+└── <b>demo.html</b>   <span class="c"><span class="uk">пасхалка</span><span class="en">egg</span></span>
+
+functions/
+├── <b>scalp_indicator.mjs</b>
+└── shared/
+    ├── <b>trading-engine.js</b>
+    └── <b>signal-filter.js</b></pre></div>
+  </div></section>
+
+  <!-- 23b — production ops [bot] -->
+  <section class="slide" data-ch="bot"><div class="inner centered">
+    <div class="kicker"><span class="uk">Продакшн-операції</span><span class="en">Production operations</span></div>
+    <h2 class="s-title"><span class="uk">Не лише "працює", а <span class="hl">скільки коштує</span></span><span class="en">Not just "it works" — <span class="hl">what it costs</span></span></h2>
+    <p class="s-body"><span class="uk">Cron кожну хвилину, N ботів паралельно, кожен зі своїм лок-механізмом — і рахунок за хмару, який я тримаю під контролем.</span><span class="en">A cron every minute, N bots running in parallel, each with its own lock — and a cloud bill I keep under control.</span></p>
+    <div class="ncards">
+      <div class="ncard">
+        <div class="nc-head"><span class="nc-num">1</span><span class="nc-title"><span class="uk">Per-uid серіалізація</span><span class="en">Per-uid serialization</span></span></div>
+        <p class="nc-desc"><span class="uk">Лок <code>processingLockUntil</code> гарантує, що тік одного користувача обробляється лише один раз одночасно — навіть якщо cron перекриється сам із собою.</span><span class="en">A <code>processingLockUntil</code> lock guarantees one user's tick is processed only once at a time — even if the cron overlaps itself.</span></p>
+      </div>
+      <div class="ncard alt">
+        <div class="nc-head"><span class="nc-num">2</span><span class="nc-title"><span class="uk">Контроль вартості</span><span class="en">Cost control</span></span></div>
+        <p class="nc-desc"><span class="uk">Знайшов і закрив витік: один тестовий бот тихо перетік у платний прохід через відсутній фолбек конфіга — 98.9% білінгу йшло саме на тік-цикл.</span><span class="en">Found and closed a leak: one test bot silently drifted into a billed path from a missing config fallback — 98.9% of the bill traced to the tick cycle.</span></p>
+      </div>
+    </div>
+  </div></section>
+
+  <!-- 24 — data flow [bot] -->
+  <section class="slide" data-ch="bot"><div class="inner centered">
+    <div class="kicker amber"><span class="uk">Під капотом · потік даних</span><span class="en">Under the hood · data flow</span></div>
+    <h2 class="s-title"><span class="uk">Від свічки до угоди — за <span class="hl">один</span> тік</span><span class="en">From candle to trade — in <span class="hl">one</span> tick</span></h2>
+    <div class="chain vertical">
+      <div class="chain-node"><div class="n-name">kline</div></div>
+      <div class="chain-arrow">→</div>
+      <div class="chain-node"><div class="n-name">scalp_indicator</div></div>
+      <div class="chain-arrow">→</div>
+      <div class="chain-node"><div class="n-name">signal-filter</div><div class="n-sub">score &lt; 50 → SKIP</div></div>
+      <div class="chain-arrow">→</div>
+      <div class="chain-node"><div class="n-name">trading-engine</div></div>
+      <div class="chain-arrow">→</div>
+      <div class="chain-node"><div class="n-name">placeOrder</div></div>
+      <div class="chain-arrow">→</div>
+      <div class="chain-node hot"><div class="n-name">Firestore → Mini App</div></div>
+    </div>
+  </div></section>
+
+  <!-- 25 — safety [bot] -->
+  <section class="slide" data-ch="bot"><div class="inner centered">
+    <div class="kicker"><span class="uk">Захист</span><span class="en">Protection</span></div>
+    <h2 class="s-title"><span class="uk">Позиція має вижити, навіть якщо все <span class="hl">впаде</span></span><span class="en">A position has to survive even if everything <span class="hl">goes down</span></span></h2>
+    <p class="s-body"><span class="uk">Позиції вже висіли й по тижню без нагляду — і закривались у плюс. Але це везіння, а не гарантія: захист існує саме на випадок збою,<br>а не тому, що він уже колись підвів.</span><span class="en">Positions have hung unattended for up to a week — and still closed in profit. But that's luck, not a guarantee: the guard exists for the day something actually fails, not because it already has.</span></p>
+    <div class="ncards">
+      <div class="ncard">
+        <div class="nc-head"><span class="nc-num">1</span><span class="nc-title"><span class="uk">Хард-SL на біржі</span><span class="en">Exchange hard-SL</span></span></div>
+        <p class="nc-desc"><span class="uk">Стоп живе на біржі, а не в скрипті. Працює, навіть якщо все наше лежить.</span><span class="en">The stop lives on the exchange, not in our script. Works even if everything of ours is down.</span></p>
+      </div>
+      <div class="ncard alt">
+        <div class="nc-head"><span class="nc-num">2</span><span class="nc-title"><span class="uk">Захист капіталу</span><span class="en">Capital guard</span></span></div>
+        <p class="nc-desc"><span class="uk">Просідання за межу — бот не просто спиняється, а спершу закриває позицію.</span><span class="en">Past the drawdown line the bot doesn't just stop — it closes the position first.</span></p>
+      </div>
+    </div>
+    <div class="tagbox">
+      <div class="tb-row">
+        <span class="tb-tag"><span class="uk">Денний ліміт збитку</span><span class="en">Daily loss limit</span></span>
+        <span class="tb-tag"><span class="uk">Kill-switch на кожен новий флаг</span><span class="en">Kill-switch on every new flag</span></span>
+        <span class="tb-tag"><span class="uk">Дедуп сповіщень</span><span class="en">Notification dedup</span></span>
+      </div>
+    </div>
+  </div></section>
+
+  <!-- 26 — most expensive bug [bot] -->
+  <section class="slide" data-ch="bot"><div class="inner centered">
+    <div class="kicker amber"><span class="uk">Найдорожчий баг</span><span class="en">The most expensive bug</span></div>
+    <h2 class="s-title"><span class="uk">Позиція висіла 7 годин — <span class="hl2">−$8.37</span> навчили більше за будь-який бектест</span><span class="en">A position sat for 7 hours — <span class="hl2">−$8.37</span> taught more than any backtest</span></h2>
+    <div class="chal-list">
+      <div class="chal-row">
+        <div class="chal-p"><span class="uk">03:34</span><span class="en">03:34</span></div>
+        <div class="chal-s"><span class="uk">Позиція відкрита. Захист існував лише у скрипті бота — не на біржі.</span><span class="en">Position opens. The only protection lived inside the bot's script — nothing on the exchange itself.</span></div>
+      </div>
+      <div class="chal-row">
+        <div class="chal-p"><span class="uk">03:34 – 10:28</span><span class="en">03:34 – 10:28</span></div>
+        <div class="chal-s"><span class="uk">Браузер офлайн (bot.html — лише монітор, торгову логіку виконує сервер) → <b style="color:var(--down);">ніхто не бачив</b> ціну, що йшла проти позиції.</span><span class="en">Browser offline (bot.html is monitor-only, the server drives trading logic) → <b style="color:var(--down);">nobody watching</b> price move against the position.</span></div>
+      </div>
+      <div class="chal-row">
+        <div class="chal-p"><span class="uk">10:28</span><span class="en">10:28</span></div>
+        <div class="chal-s"><span class="uk">Браузер знову онлайн, закрив угоду вручну на <b style="color:var(--down);">−$8.37</b>.</span><span class="en">Browser comes back, manually closes the trade at <b style="color:var(--down);">−$8.37</b>.</span></div>
+      </div>
+      <div class="chal-row">
+        <div class="chal-p"><span class="uk">Фікс</span><span class="en">Fix</span></div>
+        <div class="chal-s"><span class="uk">Хард-SL тепер ставиться <b style="color:var(--down);">на біржу</b> при кожному відкритті/доливі — працює навіть якщо і браузер, і сервер обидва мовчать.</span><span class="en">Hard-SL now gets pushed <b style="color:var(--down);">to the exchange</b> on every open/add — works even if both the browser and the server go dark.</span></div>
+      </div>
+    </div>
+    <p class="note"><span class="uk">Дешевий урок за $8.37. Дорожчий за нього — той, що я не помітив би, якби не рахував кожну втрату.</span><span class="en">An $8.37 lesson. The expensive part would've been not noticing it — if I hadn't been counting every loss.</span></p>
+  </div></section>
+
+  <!-- 26b — telegram bot [bot] -->
+  <section class="slide" data-ch="bot">
+    <div class="inner">
+    <div class="split rev wide-device">
+      <div class="device">
+        <div class="frame-phone">
+          <div class="fbody fbody-img shot-carousel" data-shots="img/bot_pres_09.webm,img/bot_pres_10.png,img/bot_pres_08.jpg" style="background-size:contain;aspect-ratio:405/900;"></div>
+        </div>
+        <div class="shot-dots"></div>
+        <div class="frame-cap"><span class="uk">Telegram-бот — статус, логи, підсумок дня</span><span class="en">Telegram bot — status, logs, daily digest</span></div>
+      </div>
+      <div class="copy">
+        <div class="kicker"><span class="uk">Ще одна поверхня</span><span class="en">Another surface</span></div>
+        <h2 class="s-title"><span class="uk">Бот сам <span class="hl">пише</span>, а не чекає, поки спитають</span><span class="en">The bot <span class="hl">writes first</span> — it doesn't wait to be asked</span></h2>
+        <p class="s-body marker">
+          <span class="uk">Створений Telegram-бот для швидкого доступу до торгової системи та зручного керування всіма торговими ботами через єдиний інтерфейс.</span>
+          <span class="en">A Telegram bot built for fast access to the trading system and convenient control of every trading bot through a single interface.</span>
+        </p>
+        <p class="s-body">
+          <span class="uk">Команди <b style="color:var(--up);">Status / Charts / Log</b> дають миттєвий стан. WARN-сповіщення ловлять збій (наприклад, індикатор мовчить довше лімітy) ще до того, як він стане проблемою. А щовечора й щотижня — авто-підсумок: еквіті кожного бота, відкриті позиції, графік PnL по кожній парі.</span>
+          <span class="en">The <b style="color:var(--up);">Status / Charts / Log</b> commands give an instant snapshot. WARN alerts catch a failure (e.g. the indicator going silent past its limit) before it becomes a real problem. And every day and every week — an automatic digest: each bot's equity, open positions, a PnL chart per pair.</span>
+        </p>
+      </div>
+    </div>
+  </div></section>
+
+  <!-- 26c — telegram auth [bot] -->
+  <section class="slide" data-ch="bot"><div class="inner centered">
+    <div class="kicker amber"><span class="uk">Під капотом · авторизація</span><span class="en">Under the hood · authorization</span></div>
+    <h2 class="s-title"><span class="uk">Без паролів — <span class="hl">Telegram сам</span> підписує кожну дію</span><span class="en">No passwords — <span class="hl">Telegram itself</span> signs every action</span></h2>
+    <p class="s-body"><span class="uk">4 боти живуть на 4 окремих Firebase-проєктах — звичайний логін тут не підходить. Замість нього — прив'язка через Telegram та довіра його ж підписаним даним.</span><span class="en">4 bots live on 4 separate Firebase projects — a normal login doesn't fit. Instead: a Telegram-based pairing, then trust in Telegram's own signed data.</span></p>
+    <div class="ncards">
+      <div class="ncard">
+        <div class="nc-head"><span class="nc-num">1</span><span class="nc-title"><span class="uk">Одноразовий код прив'язки</span><span class="en">One-time linking code</span></span></div>
+        <p class="nc-desc"><span class="uk">Веб-застосунок генерує код на 10 хвилин, збережений лише під власником у Firestore. Команда <code>/register uid код</code> у Telegram-боті звіряє, гасить код і пише двосторонній зв'язок chatId↔uid.</span><span class="en">The web app generates a 10-minute code, stored owner-only in Firestore. <code>/register uid code</code> in the Telegram bot checks it, burns it, and writes a two-way chatId↔uid binding.</span></p>
+      </div>
+      <div class="ncard alt">
+        <div class="nc-head"><span class="nc-num">2</span><span class="nc-title"><span class="uk">HMAC-перевірка initData</span><span class="en">initData HMAC verification</span></span></div>
+        <p class="nc-desc"><span class="uk">Кожен запит Mini App несе підписані Telegram дані. Сервер перераховує HMAC-SHA256, звіряє <code>timingSafeEqual</code>, відхиляє все старше 24 год — і лише тоді підставляє прив'язаний uid.</span><span class="en">Every Mini App request carries Telegram's signed data. The server recomputes the HMAC-SHA256, compares with <code>timingSafeEqual</code>, rejects anything older than 24h — only then resolves the bound uid.</span></p>
+      </div>
+    </div>
+  </div></section>
+
+  <!-- 27 — LOG mini app [miniapp] -->
+  <section class="slide" data-ch="miniapp"><div class="inner q-slide">
+    <div class="q-time">month 03</div>
+    <p class="q-text">
+      <span class="uk">Моніторити кожного бота окремо<br>було незручно.<br>Тому з'явилася ідея<br>створити Telegram-застосунок.</span>
+      <span class="en">Monitoring each bot separately<br>was inconvenient.<br>So the idea came up<br>to build a Telegram app.</span>
+    </p>
+  </div></section>
+
+  <!-- 28 — mini app + live widgets [miniapp] -->
+  <section class="slide" data-ch="miniapp"><div class="inner">
+    <div class="split rev">
+      <div class="device">
+        <div class="frame-phone">
+          <div class="fbody fbody-img shot-carousel" data-shots="img/bot_pres_06.webm" style="aspect-ratio:400/866;"></div>
+        </div>
+        <div class="shot-dots"></div>
+        <div class="frame-cap"><span class="uk">Mini App — усі боти на одному екрані</span><span class="en">Mini App — every bot on one screen</span></div>
+      </div>
+      <div class="copy">
+        <div class="kicker"><span class="uk">У кишені</span><span class="en">In your pocket</span></div>
+        <h2 class="s-title"><span class="uk">Один екран замість <span class="hl">чотирьох</span> вкладок браузера</span><span class="en">One screen instead of <span class="hl">four</span> browser tabs</span></h2>
+        <p class="s-body">
+          <span class="uk">Той самий дашборд — тільки там, де вже живуть сповіщення бота. І це не лише перегляд: <span style="color:var(--up);">▶ START</span> / <span style="color:var(--down);">■ STOP</span> керують ботом прямо звідти.</span>
+          <span class="en">The same dashboard — living where the bot's alerts already do. And it's not just viewing: <span style="color:var(--up);">▶ START</span> / <span style="color:var(--down);">■ STOP</span> control the bot right from there.</span>
+        </p>
+        <p class="s-body">
+          <span class="uk">Усі боти підключаються до Telegram через одноразовий захищений код, а кожна дія в застосунку далі підтверджується підписаними даними Telegram — без паролів і спільних секретів на клієнті.</span>
+          <span class="en">Every bot connects to Telegram through a one-time protected code, and every action in the app afterward is verified against Telegram's own signed session data — no passwords, no shared secrets exposed to the client.</span>
+        </p>
+      </div>
+    </div>
+  </div></section>
+
+  <!-- 29 — execution quality (live widget) [miniapp] -->
+  <section class="slide" data-ch="miniapp"><div class="inner centered">
+    <div class="kicker"><span class="uk">Якість виконання</span><span class="en">Execution quality</span></div>
+    <h2 class="s-title"><span class="uk">Табло, що вимірює <span class="hl">розрив</span> між планом і біржею</span><span class="en">The board that measures the <span class="hl">gap</span> between plan and exchange</span></h2>
+    <div class="widget">
+      <div class="w-fills">
+        <div class="w-fillcell"><div class="fc-v">312</div><div class="fc-k"><span class="uk">Філи</span><span class="en">Fills</span></div></div>
+        <div class="w-fillcell"><div class="fc-v">18</div><div class="fc-k"><span class="uk">Таймаути</span><span class="en">Timeouts</span></div></div>
+        <div class="w-fillcell"><div class="fc-v">4</div><div class="fc-k"><span class="uk">Дрифт</span><span class="en">Drift</span></div></div>
+        <div class="w-fillcell amber"><div class="fc-v">0.06%</div><div class="fc-k"><span class="uk">Slip вхід</span><span class="en">Slip in</span></div></div>
+        <div class="w-fillcell amber"><div class="fc-v">0.04%</div><div class="fc-k"><span class="uk">Slip вихід</span><span class="en">Slip out</span></div></div>
+      </div>
+    </div>
+    <p class="note"><span class="uk">Дивимось на Δ за 7 днів, не на накопичену суму —<br>вона нічого не каже про сьогоднішню якість.</span><span class="en">We watch the 7-day Δ, not the running total —<br>it says nothing about today's quality.</span></p>
+  </div></section>
+
+  <!-- 29b — ecosystem summary [miniapp] -->
+  <section class="slide" data-ch="miniapp"><div class="inner centered">
+    <div class="kicker"><span class="uk">Що вийшло в підсумку</span><span class="en">What it adds up to</span></div>
+    <h2 class="s-title"><span class="uk">Не бот. <span class="hl">Екосистема.</span></span><span class="en">Not a bot. An <span class="hl">ecosystem.</span></span></h2>
+    <div class="eco-grid">
+      <div class="eco-card">
+        <div class="ec-name">WEEKLY Bot</div>
+        <div class="ec-role"><span class="uk">Автоматизована торгова система</span><span class="en">Automated trading system</span></div>
+        <ul>
+          <li><span class="uk">отримання сигналів</span><span class="en">signal ingestion</span></li>
+          <li><span class="uk">виконання правил</span><span class="en">rule execution</span></li>
+          <li><span class="uk">контроль позицій</span><span class="en">position control</span></li>
+          <li><span class="uk">логування операцій</span><span class="en">operation logging</span></li>
+          <li><span class="uk">взаємодія з біржею/API</span><span class="en">exchange/API integration</span></li>
+        </ul>
+      </div>
+      <div class="eco-card">
+        <div class="ec-name">WEEKLY Journal</div>
+        <div class="ec-role"><span class="uk">Аналітика трейдера</span><span class="en">Trader analytics</span></div>
+        <ul>
+          <li><span class="uk">історія угод</span><span class="en">trade history</span></li>
+          <li><span class="uk">прибуток/збиток</span><span class="en">profit/loss</span></li>
+          <li>win rate</li>
+          <li><span class="uk">статистика стратегій</span><span class="en">strategy statistics</span></li>
+          <li><span class="uk">аналіз результатів</span><span class="en">results analysis</span></li>
+        </ul>
+      </div>
+      <div class="eco-card">
+        <div class="ec-name">WEEKLY Mini App</div>
+        <div class="ec-role"><span class="uk">Інтерфейс</span><span class="en">Interface</span></div>
+        <ul>
+          <li><span class="uk">перегляд угод</span><span class="en">trade overview</span></li>
+          <li><span class="uk">статистика</span><span class="en">statistics</span></li>
+          <li><span class="uk">графіки</span><span class="en">charts</span></li>
+          <li><span class="uk">контроль системи</span><span class="en">system control</span></li>
+        </ul>
+      </div>
+    </div>
+    <p class="s-body" style="margin-left:auto;margin-right:auto;">
+      <span class="uk">Вийшла <b>автоматизована торгова система</b> з модулем виконання, збором даних та аналітичним інтерфейсом.</span>
+      <span class="en">The result: an <b>automated trading system</b> with an execution module, a data pipeline, and an analytics interface.</span>
+    </p>
+  </div></section>
+
+  <!-- 29c — ENGINEERING CHALLENGES [miniapp] -->
+  <section class="slide" data-ch="miniapp"><div class="inner centered">
+    <div class="kicker amber"><span class="uk">Інженерні виклики</span><span class="en">Engineering challenges</span></div>
+    <h2 class="s-title"><span class="uk">Не "намалював сайт" — <span class="hl">вирішив</span> задачі</span><span class="en">More than UI — <span class="hl">solving</span> engineering problems</span></h2>
+    <div class="chal-list">
+      <div class="chal-row">
+        <div class="chal-p"><span class="uk">Синхронізація угод</span><span class="en">Trade synchronization</span></div>
+        <div class="chal-s"><span class="uk">Паритет бектест↔live: <b>спільний код рішень</b> + 49 пришпилених тестів, а не дві реалізації, що з часом розходяться.</span><span class="en">Backtest↔live parity: <b>one shared decision code</b>, 49 pinned tests — not two implementations that drift apart.</span></div>
+      </div>
+      <div class="chal-row">
+        <div class="chal-p"><span class="uk">Обмеження Telegram Mini App</span><span class="en">Telegram Mini App limits</span></div>
+        <div class="chal-s"><span class="uk">Свайп-мінімізація Telegram <b>перехоплювала другий палець</b> посеред pinch-жесту — переписав жестовий шар навколо цього.</span><span class="en">Telegram's own swipe-to-minimize <b>stole the second finger</b> mid-pinch — rebuilt the gesture layer around it.</span></div>
+      </div>
+      <div class="chal-row">
+        <div class="chal-p"><span class="uk">Real-time webhooks</span><span class="en">Real-time webhooks</span></div>
+        <div class="chal-s"><span class="uk">Дорогий і лімітований TradingView webhook → <b>власна</b> інфраструктура графіків і сигналів.</span><span class="en">Expensive, rate-limited TradingView webhook → <b>own</b> chart and signal infrastructure.</span></div>
+      </div>
+      <div class="chal-row">
+        <div class="chal-p"><span class="uk">Керування позицією</span><span class="en">Position management</span></div>
+        <div class="chal-s"><span class="uk">Хард-SL на біржі <b>відв'язаний</b> від розміру позиції; захист капіталу активно закриває угоду, а не просто спиняє бота.</span><span class="en">Exchange hard-SL is <b>decoupled</b> from position sizing; the capital guard actively closes the trade, not just pauses the bot.</span></div>
+      </div>
+      <div class="chal-row">
+        <div class="chal-p"><span class="uk">Бектестинг</span><span class="en">Backtesting</span></div>
+        <div class="chal-s"><span class="uk">Monte Carlo <b>блоками</b>, не наївний shuffle, + Walk-Forward efficiency — захист від оверфіту, не просто красиві цифри.</span><span class="en">Block-bootstrap Monte Carlo (not naive shuffle) + Walk-Forward efficiency — <b>guards against overfitting</b>, not just pretty numbers.</span></div>
+      </div>
+    </div>
+  </div></section>
+
+  <!-- 30 — LOG reflection [bonus] -->
+  <section class="slide" data-ch="bonus"><div class="inner q-slide">
+    <div class="q-time">month 04</div>
+    <p class="q-text">
+      <span class="uk">І тоді я поставив собі запитання:<br>Чим мій бот кращий<br>за сотні інших?<br>Чи справді в нього є<br>конкурентна перевага?</span>
+      <span class="en">And then I asked myself:<br>What makes my bot better<br>than hundreds of others?<br>Does it actually have<br>a competitive edge?</span>
+    </p>
+  </div></section>
+
+  <!-- 31 — honest [bonus] -->
+  <section class="slide" data-ch="bonus"><div class="inner centered">
+    <div class="kicker"><span class="uk">Чесно</span><span class="en">Honestly</span></div>
+    <p class="pull">
+      <span class="uk">Найскладніше було не написати бота.<br>А побудувати систему, яка уникає оверфіту.</span>
+      <span class="en">The real challenge wasn't building a bot.<br>It was building a system that avoids overfitting.</span>
+    </p>
+    <p class="s-body" style="margin-left:auto;margin-right:auto;">
+      <span class="uk">Це не грошова машина, і edge деградує — це закон. Але саме оверфіт вбиває більшість роздрібних ботів, і я його обійшов.</span>
+      <span class="en">This isn't a money machine, and edge decays — that's the law. But overfitting is what kills most retail bots, and I dodged it.</span>
+    </p>
+    <div class="chips">
+      <span class="chip"><span class="uk">портфель експериментів, не джекпот</span><span class="en">a portfolio of experiments, not a jackpot</span></span>
+      <span class="chip"><span class="uk">малий капітал = сетапи, нецікаві фондам</span><span class="en">small capital = setups funds ignore</span></span>
+      <span class="chip"><span class="uk">хай DRY каже правду, а не бектест</span><span class="en">let DRY tell the truth, not the backtest</span></span>
+    </div>
+  </div></section>
+
+  <!-- 31b — LESSONS LEARNED [bonus] -->
+  <section class="slide" data-ch="bonus"><div class="inner centered">
+    <div class="kicker"><span class="uk">Чого це навчило</span><span class="en">What this taught me</span></div>
+    <h2 class="s-title">Lessons Learned</h2>
+    <div class="tagbox">
+      <div class="tb-row">
+        <span class="tb-tag"><span class="ck">✓︎</span> <span class="uk">Архітектура ПЗ</span><span class="en">Software architecture</span></span>
+        <span class="tb-tag"><span class="ck">✓︎</span> <span class="uk">Продуктовий дизайн</span><span class="en">Product design</span></span>
+        <span class="tb-tag"><span class="ck">✓︎</span> <span class="uk">Торгові системи</span><span class="en">Trading systems</span></span>
+        <span class="tb-tag"><span class="ck">✓︎</span> <span class="uk">Екосистема Telegram</span><span class="en">Telegram ecosystem</span></span>
+        <span class="tb-tag"><span class="ck">✓︎</span> User Experience Design</span>
+        <span class="tb-tag"><span class="ck">✓︎</span> <span class="uk">Оптимізація продуктивності</span><span class="en">Performance optimization</span></span>
+        <span class="tb-tag"><span class="ck">✓︎</span> <span class="uk">Керування станом</span><span class="en">State management</span></span>
+        <span class="tb-tag"><span class="ck">✓︎</span> <span class="uk">Довгострокова підтримуваність</span><span class="en">Long-term maintainability</span></span>
+      </div>
+    </div>
+  </div></section>
+
+  <!-- 32 — LOG bonus [bonus] -->
+  <section class="slide" data-ch="bonus"><div class="inner q-slide">
+    <div class="q-time">bonus</div>
+    <p class="q-text">
+      <span class="uk">Як приємний бонус —<br>усередині Mini App є пасхалка.<br>І за її знаходження<br>передбачений приз.</span>
+      <span class="en">As a nice bonus —<br>there's an Easter egg inside the Mini App.<br>And finding it<br>comes with a prize.</span>
+    </p>
+  </div></section>
+
+  <!-- 33 — finale [bonus] -->
+  <section class="slide" data-ch="bonus">
+    <div class="inner centered">
+      <p class="finale-q">
+        <span class="uk">WEEKLY в першу чергу створювався<br>не заради автоматизації торгівлі.<br>Головна мета — довести,<br>що я можу створити повноцінний продукт<br>за допомогою технологій:<br>від ідеї, архітектури та розробки<br>до реального продакшену.</span>
+        <span class="en">WEEKLY was, first and foremost,<br>not built to automate trading.<br>The main goal was to prove<br>that I can build a complete product with technology:<br>from idea, architecture, and development<br>to real production.</span>
+      </p>
+    </div>
+  </section>
+
+  <!-- 34 — easter egg [bonus, trails the finale] -->
+  <section class="slide rain" data-ch="bonus" data-rail-label="Breakout">
+    <canvas class="rain-layer"></canvas>
+    <div class="rain-fade"></div>
+    <div class="inner">
+      <div class="split rev">
+        <div class="device">
+          <div class="frame-phone">
+            <div class="fbody fbody-img shot-carousel" data-shots="img/bot_pres_07.webm" style="aspect-ratio:1179/2556;"></div>
+          </div>
+          <div class="shot-dots"></div>
+          <div class="frame-cap"><span class="uk">Breakout, зіграний на власному логотипі</span><span class="en">Breakout, played on the logo itself</span></div>
+        </div>
+        <div class="copy">
+          <div class="kicker"><span class="uk">Пасхалка</span><span class="en">Easter egg</span></div>
+          <h2 class="s-title"><span class="hl">Breakout</span></h2>
+          <p class="s-body" style="color:var(--text);"><span class="uk">Класична гра, переосмислена під WEEKLY.<br>Розбивай логотип цеглинка за цеглинкою,<br>відкриваючи приховану демосцену після перемоги.</span><span class="en">A classic game, reimagined for WEEKLY.<br>Break the logo brick by brick,<br>unlocking a hidden demoscene after you win.</span></p>
+          <p class="s-body" style="color:var(--text);"><span class="uk">Звуки й фонова музика — теж власноруч, синтезовані в стилі Game Boy: жодних готових семплів, лише код.</span><span class="en">The sound effects and soundtrack are hand-built too — synthesized in Game Boy style: no ready-made samples, just code.</span></p>
+          <p class="note" style="margin-left:0;color:var(--up);"><span class="uk">П'ять тапів по лого запускає сховану гру</span><span class="en">Five taps on the logo launches the hidden game</span></p>
+          <p class="note" style="margin-left:0;"><span class="uk">Бо софт може бути серйозним — і водночас лишатись веселим.</span><span class="en">Because software can be serious — and still be fun.</span></p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 35 — closing quote [bonus] -->
+  <section class="slide" data-ch="bonus">
+    <div class="inner centered">
+      <p class="finale-q">
+        <span class="uk">Все можливо, якщо є бажання.<br>А технології допоможуть<br>перетворити ідею на реальний продукт.</span>
+        <span class="en">Anything is possible if there's the will.<br>And technology will help<br>turn an idea into a real product.</span>
+      </p>
+      <div class="finale-sub"><span class="uk">У продакшені з березня 2026 року</span><span class="en">In production since March 2026</span></div>
+      <div class="finale-sub" style="margin-top:10px;color:var(--faint);"><span class="uk">Подорож триває...</span><span class="en">The journey continues...</span></div>
+    </div>
+  </section>
+
+  <!-- 36 — CTA / CONTACT [bonus] -->
+  <section class="slide" data-ch="bonus">
+    <div class="inner centered">
+      <div class="kicker"><span class="uk">Дякую за увагу</span><span class="en">Thanks for reading</span></div>
+      <h2 class="s-title"><span class="uk">Скоробагатько Олександр</span><span class="en">Skorobagatko Oleksander</span></h2>
+      <p class="s-body"><span class="uk">Соло-розробник WEEKLY — продукт, стратегія та код. Відкритий до розмови про роль, проєкт чи технічні деталі кейсу.</span><span class="en">Solo developer of WEEKLY — product, strategy, and code. Open to talking about a role, the project, or any technical detail of this case.</span></p>
+      <p class="s-body"><span class="uk">Цікаво, як WEEKLY влаштований зсередини? Із задоволенням проведу по архітектурі, інженерних рішеннях і процесу розробки.</span><span class="en">Interested in how WEEKLY works under the hood? I'd be happy to walk you through the architecture, engineering decisions, and development process.</span></p>
+      <div class="cta-row">
+        <a class="cta-btn" href="https://t.me/Mellok" target="_blank" rel="noopener">Telegram — @Mellok</a>
+        <a class="cta-btn" href="mailto:mellokone@gmail.com">mellokone@gmail.com</a>
+        <a class="cta-btn" href="https://www.linkedin.com/in/skorobagatko/" target="_blank" rel="noopener">LinkedIn</a>
+      </div>
+    </div>
+  </section>
+
+</div>
+
+<div class="hint"><span class="uk">скрол вниз, або тисни на риску праворуч</span><span class="en">scroll down, or click a tick on the right</span></div>
+
+<nav class="rail" id="rail"></nav>
+
+<div class="lightbox" id="lightbox">
+  <button type="button" class="lightbox-nav prev" id="lightboxPrev" aria-label="Previous">‹</button>
+  <img id="lightboxImg" alt="">
+  <video id="lightboxVideo" autoplay loop muted playsinline controls style="display:none;"></video>
+  <button type="button" class="lightbox-nav next" id="lightboxNext" aria-label="Next">›</button>
+  <div class="lightbox-dots" id="lightboxDots"></div>
+</div>
+
+</div>
+
+<script>
+"use strict";
+(function(){
+  /* ---------- language ---------- */
+  var page = document.getElementById('page');
+  var btnUk = document.getElementById('btnUk');
+  var btnEn = document.getElementById('btnEn');
+  function setLang(l){
+    page.classList.remove('lang-uk','lang-en');
+    page.classList.add('lang-'+l);
+    btnUk.classList.toggle('active', l==='uk');
+    btnEn.classList.toggle('active', l==='en');
+    document.documentElement.setAttribute('lang', l);
+    try{ localStorage.setItem('weekly-case-lang', l); }catch(e){}
+  }
+  btnUk.addEventListener('click', function(e){ e.stopPropagation(); setLang('uk'); });
+  btnEn.addEventListener('click', function(e){ e.stopPropagation(); setLang('en'); });
+  try{ if(localStorage.getItem('weekly-case-lang') === 'en') setLang('en'); }catch(e){}
+
+  /* ---------- chapters ---------- */
+  var CHAPTER_LABELS = {
+    idea:    { uk:'Ідея',       en:'Idea' },
+    strategy:{ uk:'Стратегія',  en:'Strategy' },
+    trust:   { uk:'Довіра',     en:'Trust' },
+    bot:     { uk:'Бот',        en:'Bot' },
+    miniapp: { uk:'Mini App',   en:'Mini App' },
+    bonus:   { uk:'Бонус',      en:'Bonus' }
+  };
+
+  /* ---------- deck paging (vertical, PDF-like) ---------- */
+  var deck   = document.getElementById('deck');
+  var slides = Array.prototype.slice.call(deck.querySelectorAll('.slide'));
+  var railEl = document.getElementById('rail');
+  var total  = slides.length;
+  var cur    = 0;
+
+  var chapterStart = {}, slideChapter = [];
+  slides.forEach(function(s, i){
+    var ch = s.getAttribute('data-ch') || 'idea';
+    slideChapter.push(ch);
+    if(chapterStart[ch] === undefined) chapterStart[ch] = i;
+  });
+
+  /* dashed connector between every pair of slides — lets the previous/next
+     card peek in at the top/bottom of the viewport instead of a hard edge */
+  slides.forEach(function(s, i){
+    if(i === 0) return;
+    var c = document.createElement('div');
+    c.className = 'connector';
+    c.setAttribute('aria-hidden', 'true');
+    deck.insertBefore(c, s);
+  });
+
+  /* edge spacers so the first/last slide have room to scroll into a
+     centered snap position too (without this they're pinned to the
+     top/bottom edge instead of centered like every slide in between) */
+  var spacerTop = document.createElement('div');
+  spacerTop.className = 'edge-spacer';
+  spacerTop.setAttribute('aria-hidden', 'true');
+  deck.insertBefore(spacerTop, slides[0]);
+  var spacerBottom = document.createElement('div');
+  spacerBottom.className = 'edge-spacer';
+  spacerBottom.setAttribute('aria-hidden', 'true');
+  deck.appendChild(spacerBottom);
+
+  /* per-slide label: pull the slide's own kicker/eyebrow/quote-time text
+     so every tick says what it is, not just a bare number */
+  function deriveLabel(s){
+    var kicker = s.querySelector('.kicker, .eyebrow');
+    if(kicker){
+      var uk = kicker.querySelector('.uk'), en = kicker.querySelector('.en');
+      if(uk && en){
+        var ukT = uk.textContent.trim(), enT = en.textContent.trim();
+        if(ukT) return { uk:ukT, en:enT || ukT };
+      } else if(kicker.textContent.trim()){
+        var t = kicker.textContent.trim();
+        return { uk:t, en:t };
+      }
+    }
+    var qtime = s.querySelector('.q-time');
+    if(qtime && qtime.textContent.trim()){
+      var qt = qtime.textContent.trim();
+      return { uk:'цитата · '+qt, en:'quote · '+qt };
+    }
+    return null;
+  }
+
+  /* one tick per slide; ticks that open a new chapter (or carry a custom
+     data-rail-label, e.g. the Breakout slide) get a persistent label */
+  slides.forEach(function(s, i){
+    var ch = slideChapter[i];
+    var isChapterStart = (chapterStart[ch] === i);
+    var customLabel = s.getAttribute('data-rail-label');
+    var b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'rail-tick' + ((isChapterStart || customLabel) ? ' chapter' : '');
+    b.setAttribute('aria-label', 'Slide ' + (i+1));
+    /* grey index first, then the label — so a tick reads "07 СТРАТЕГІЯ" */
+    var num = '<span class="rt-num">' + (i+1 < 10 ? '0' : '') + (i+1) + '</span>';
+    if(customLabel){
+      b.innerHTML = num+'<span class="rt-label">'+customLabel+'</span><span class="rt-dot"></span>';
+    } else if(isChapterStart){
+      var lbl = CHAPTER_LABELS[ch] || { uk:ch, en:ch };
+      b.innerHTML = num+'<span class="rt-label"><span class="uk">'+lbl.uk+'</span><span class="en">'+lbl.en+'</span></span><span class="rt-dot"></span>';
+    } else {
+      var derived = deriveLabel(s);
+      if(derived){
+        b.innerHTML = num+'<span class="rt-label"><span class="uk">'+derived.uk+'</span><span class="en">'+derived.en+'</span></span><span class="rt-dot"></span>';
+      } else {
+        b.innerHTML = num+'<span class="rt-dot"></span>';
+      }
+    }
+    b.addEventListener('click', function(e){ e.stopPropagation(); go(i); });
+    railEl.appendChild(b);
+  });
+  var railTicks = Array.prototype.slice.call(railEl.children);
+
+  /* on phones slides are content-height and can be taller than the viewport,
+     so centering them would cut off their top — align to the start instead */
+  function isPhone(){ return window.matchMedia('(max-width:700px)').matches; }
+
+  function go(i){
+    i = Math.max(0, Math.min(total-1, i));
+    slides[i].scrollIntoView({ behavior:'smooth', block: isPhone() ? 'start' : 'center' });
+  }
+
+  /* slides are no longer uniform full-viewport height (cards + connectors),
+     so find the current slide by which one's center is nearest the
+     viewport's center, instead of dividing scrollTop by a fixed slide height */
+  function sync(){
+    var mid = deck.clientHeight / 2;
+    var i = 0, best = Infinity;
+    slides.forEach(function(s, n){
+      var r = s.getBoundingClientRect();
+      var dist = Math.abs((r.top + r.height/2) - mid);
+      if(dist < best){ best = dist; i = n; }
+    });
+    if(i === cur) return;
+    cur = i;
+    railTicks.forEach(function(b, n){ b.classList.toggle('active', n === i); });
+    var activeTick = railTicks[i];
+    if(activeTick && activeTick.scrollIntoView) activeTick.scrollIntoView({ block:'nearest', behavior:'smooth' });
+    if(i > 0) document.body.classList.add('moved');
+  }
+  railTicks[0].classList.add('active');
+
+  /* land on slide 0 centered (not at the spacer/top edge) on first paint —
+     instant, no smooth animation, so the page doesn't visibly scroll on load.
+     Skipped on phones: slide 0 is taller than the viewport there, so
+     centering it would open the page with its heading already scrolled off. */
+  requestAnimationFrame(function(){
+    if(!isPhone()) slides[0].scrollIntoView({ block:'center', behavior:'auto' });
+  });
+
+  var raf = 0;
+  deck.addEventListener('scroll', function(){
+    if(raf) return;
+    raf = requestAnimationFrame(function(){ raf = 0; sync(); });
+  }, { passive:true });
+
+  /* keyboard */
+  window.addEventListener('keydown', function(e){
+    if(document.activeElement && /input|textarea|select/i.test(document.activeElement.tagName)) return;
+    if(e.key === 'ArrowDown' || e.key === 'PageDown' || e.key === ' '){ e.preventDefault(); go(cur+1); }
+    else if(e.key === 'ArrowUp' || e.key === 'PageUp'){ e.preventDefault(); go(cur-1); }
+    else if(e.key === 'Home'){ e.preventDefault(); go(0); }
+    else if(e.key === 'End'){ e.preventDefault(); go(total-1); }
+  });
+})();
+
+/* ---------- stat counters: count up fast from 0 with a motion-blur flourish,
+   once per element, the first time its slide scrolls into view ---------- */
+(function(){
+  var els = document.querySelectorAll('.stat .st-v');
+  if(!els.length) return;
+  var reduced = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  Array.prototype.forEach.call(els, function(el){
+    var raw = el.textContent;
+    var m = raw.match(/^(\D*)([\d\s]*\d)(\D*)$/);
+    if(!m || reduced){ return; }
+    var prefix = m[1], digits = m[2], suffix = m[3];
+    var target = parseInt(digits.replace(/\s/g, ''), 10);
+    var grouped = /\s/.test(digits);
+    function fmt(n){
+      var s = String(n);
+      if(grouped) s = s.replace(/\B(?=(\d{3})+(?!\d))/g, ' ');
+      return prefix + s + suffix;
+    }
+    el.textContent = fmt(0);
+
+    var done = false;
+    function run(){
+      if(done) return;
+      done = true;
+      var DUR = 700;
+      var start = null;
+      el.classList.add('counting');
+      function step(ts){
+        if(start === null) start = ts;
+        var p = Math.min(1, (ts - start) / DUR);
+        var eased = 1 - Math.pow(1 - p, 3);
+        el.textContent = fmt(Math.round(target * eased));
+        if(p < 1){
+          requestAnimationFrame(step);
+        } else {
+          el.textContent = fmt(target);
+          el.classList.remove('counting');
+        }
+      }
+      requestAnimationFrame(step);
+    }
+
+    var slide = el.closest('.slide');
+    if(!slide || !('IntersectionObserver' in window)){ run(); return; }
+    var io = new IntersectionObserver(function(entries){
+      entries.forEach(function(entry){
+        if(entry.isIntersecting){ run(); io.disconnect(); }
+      });
+    }, { threshold:0.5 });
+    io.observe(slide);
+  });
+})();
+
+/* ---------- lightbox: fullscreen viewer, shared by every screenshot/carousel ---------- */
+function weeklyIsVideo(url){ return /\.(webm|mp4|mov)$/i.test(url); }
+
+var weeklyLightbox = (function(){
+  var lightbox = document.getElementById('lightbox');
+  var lightboxImg = document.getElementById('lightboxImg');
+  var lightboxVideo = document.getElementById('lightboxVideo');
+  var prevBtn = document.getElementById('lightboxPrev');
+  var nextBtn = document.getElementById('lightboxNext');
+  var dotsWrap = document.getElementById('lightboxDots');
+  if(!lightbox || !lightboxImg) return { open:function(){} };
+
+  var urls = [], idx = 0, onChange = null, fit = 'cover';
+
+  function render(){
+    var url = urls[idx];
+    if(weeklyIsVideo(url)){
+      lightboxImg.style.display = 'none';
+      lightboxVideo.style.display = '';
+      lightboxVideo.style.objectFit = fit;
+      if(!lightboxVideo.currentSrc.endsWith(url)) lightboxVideo.src = url;
+      lightboxVideo.play().catch(function(){});
+    } else {
+      lightboxVideo.pause();
+      lightboxVideo.style.display = 'none';
+      lightboxVideo.removeAttribute('src');
+      lightboxImg.style.display = '';
+      lightboxImg.src = url;
+    }
+    Array.prototype.forEach.call(dotsWrap.children, function(d, n){
+      d.classList.toggle('active', n === idx);
+    });
+    if(onChange) onChange(idx);
+  }
+  function go(n){ idx = (n + urls.length) % urls.length; render(); }
+
+  function open(list, startIdx, changeCb, objectFit){
+    urls = list; idx = startIdx || 0; onChange = changeCb || null; fit = objectFit || 'cover';
+    dotsWrap.innerHTML = '';
+    lightbox.classList.toggle('multi', urls.length > 1);
+    urls.forEach(function(_, n){
+      var b = document.createElement('button');
+      b.type = 'button'; b.className = 'sd';
+      b.setAttribute('aria-label', 'Screenshot ' + (n+1));
+      b.addEventListener('click', function(e){ e.stopPropagation(); go(n); });
+      dotsWrap.appendChild(b);
+    });
+    render();
+    lightbox.classList.add('open');
+  }
+  function close(){
+    lightbox.classList.remove('open');
+    lightboxVideo.pause();
+    lightboxVideo.removeAttribute('src');
+    lightboxVideo.style.display = 'none';
+    /* removeAttribute, not src='' — an empty src resolves to the document URL
+       and the browser tries to load the page itself as an image */
+    lightboxImg.removeAttribute('src');
+  }
+
+  lightbox.addEventListener('click', close);
+  lightboxImg.addEventListener('click', function(e){ e.stopPropagation(); });
+  lightboxVideo.addEventListener('click', function(e){ e.stopPropagation(); });
+  prevBtn.addEventListener('click', function(e){ e.stopPropagation(); go(idx - 1); });
+  nextBtn.addEventListener('click', function(e){ e.stopPropagation(); go(idx + 1); });
+  window.addEventListener('keydown', function(e){
+    if(!lightbox.classList.contains('open')) return;
+    if(e.key === 'Escape') close();
+    else if(e.key === 'ArrowLeft') go(idx - 1);
+    else if(e.key === 'ArrowRight') go(idx + 1);
+  });
+
+  return { open:open, close:close };
+})();
+
+/* ---------- screenshot carousel: several shots per device frame, dots below switch between them ---------- */
+(function(){
+  document.querySelectorAll('.shot-carousel').forEach(function(el){
+    var urls = (el.getAttribute('data-shots') || '').split(',').map(function(s){ return s.trim(); }).filter(Boolean);
+    if(!urls.length) return;
+    var dotsWrap = el.closest('.device') && el.closest('.device').querySelector('.shot-dots');
+    var idx = 0;
+    var vid = null;
+    var fit = (el.style.backgroundSize === 'contain') ? 'contain' : 'cover';
+
+    function render(){
+      var url = urls[idx];
+      el.style.cursor = weeklyIsVideo(url) ? 'default' : 'zoom-in';
+      if(weeklyIsVideo(url)){
+        el.style.backgroundImage = 'none';
+        if(!vid){
+          vid = document.createElement('video');
+          vid.autoplay = true; vid.loop = true; vid.muted = true; vid.playsInline = true;
+          el.appendChild(vid);
+        }
+        if(!vid.currentSrc.endsWith(url)) vid.src = url;
+        vid.play().catch(function(){});
+      } else {
+        if(vid){ vid.pause(); vid.remove(); vid = null; }
+        el.style.backgroundImage = "url('" + url + "')";
+      }
+      if(dotsWrap){
+        Array.prototype.forEach.call(dotsWrap.children, function(d, n){
+          d.classList.toggle('active', n === idx);
+        });
+      }
+    }
+    function go(n){ idx = (n + urls.length) % urls.length; render(); }
+
+    if(dotsWrap && urls.length > 1){
+      urls.forEach(function(_, n){
+        var b = document.createElement('button');
+        b.type = 'button';
+        b.className = 'sd';
+        b.setAttribute('aria-label', 'Screenshot ' + (n+1));
+        b.addEventListener('click', function(e){ e.stopPropagation(); go(n); });
+        dotsWrap.appendChild(b);
+      });
+    }
+    render();
+
+    el.addEventListener('click', function(e){
+      e.stopPropagation();
+      /* videos just play inline in their frame — no fullscreen lightbox */
+      if(weeklyIsVideo(urls[idx])) return;
+      weeklyLightbox.open(urls, idx, function(n){ go(n); }, fit);
+    });
+  });
+})();
+
+/* single (non-carousel) screenshots: click opens just that one image */
+(function(){
+  document.querySelectorAll('.fbody-img:not(.shot-carousel)').forEach(function(el){
+    el.addEventListener('click', function(e){
+      e.stopPropagation();
+      var m = (el.getAttribute('style') || '').match(/url\(['"]?([^'")]+)['"]?\)/);
+      if(m) weeklyLightbox.open([m[1]], 0);
+    });
+  });
+})();
+
+/* ---------- rain background (same technique as game.html) ---------- */
+(function(){
+  var canvases = document.querySelectorAll('.rain-layer');
+  if(!canvases.length) return;
+  var reduced = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  var CHARS = '01$¥#ξΞ7WEEKLY';
+  var GREEN = function(a){ return 'rgba(44,218,110,' + a + ')'; };
+  var HEAD_A = 0.95, STEP = 15;
+  var rainLen = function(){ return 2 + ((Math.random() * 5) | 0); };
+
+  Array.prototype.forEach.call(canvases, function(canvas){
+    var ctx = canvas.getContext('2d');
+    var w, h, statics, drops, last = 0;
+
+    function build(){
+      var r = canvas.parentElement.getBoundingClientRect();
+      w = canvas.width = r.width; h = canvas.height = r.height;
+      var density = Math.round(w * h / 2600);
+      statics = [];
+      for(var i=0;i<density;i++){
+        statics.push({ x:Math.random()*w, y:Math.random()*h, size:5+Math.random()*4,
+                       a:0.1+Math.random()*0.4, ch:CHARS[(Math.random()*CHARS.length)|0] });
+      }
+      var cols = Math.max(1, Math.round(w / 24));
+      drops = [];
+      for(var c=0;c<cols;c++){
+        drops.push({ x:(c+0.5)*(w/cols), y:-Math.random()*h, v:3+Math.random()*5, len:rainLen() });
+      }
+    }
+    build();
+    window.addEventListener('resize', function(){ setTimeout(build, 140); });
+
+    function statixs(){
+      for(var i=0;i<statics.length;i++){
+        var s = statics[i];
+        ctx.font = 'bold ' + (s.size|0) + 'px Consolas,"Courier New",monospace';
+        ctx.fillStyle = GREEN(s.a);
+        ctx.fillText(s.ch, s.x, s.y);
+      }
+    }
+    function streaks(){
+      ctx.font = '15px Consolas,"Courier New",monospace';
+      for(var i=0;i<drops.length;i++){
+        var d = drops[i];
+        for(var k=0;k<d.len;k++){
+          ctx.fillStyle = GREEN(HEAD_A * Math.pow(1 - k/d.len, 1.35));
+          ctx.fillText(CHARS[(Math.random()*CHARS.length)|0], d.x, d.y - k*STEP);
+        }
+        d.y += d.v;
+        if(d.y > h + 40 && Math.random() > 0.85){ d.y = -30; d.v = 3+Math.random()*5; d.len = rainLen(); }
+      }
+    }
+
+    if(reduced){ ctx.clearRect(0,0,w,h); statixs(); streaks(); return; }
+
+    (function tick(now){
+      requestAnimationFrame(tick);
+      if(now - last < 66) return;
+      last = now;
+      var nf = Math.max(6, Math.round(statics.length*0.03));
+      for(var k=0;k<nf;k++){
+        var s = statics[(Math.random()*statics.length)|0];
+        s.ch = CHARS[(Math.random()*CHARS.length)|0];
+        s.a = 0.1 + Math.random()*0.4;
+      }
+      /* Fade must strip alpha by more than half per tick, or an 8-bit canvas
+         quantizes a residual value of 1 back to itself forever — round(1×0.6)
+         = 1 is a fixed point (same bug as demo.html's WebGL trail: fix
+         414fb45). 0.4 erase-alpha leaves a 0.6 multiplier and got stuck;
+         0.6 leaves 0.4, which always reaches exactly 0 from 1. */
+      ctx.globalCompositeOperation = 'destination-out';
+      ctx.fillStyle = 'rgba(0,0,0,0.6)';
+      ctx.fillRect(0,0,w,h);
+      ctx.globalCompositeOperation = 'source-over';
+      statixs();
+      streaks();
+    })(0);
+  });
+})();
+</script>
+</body>
+</html>
