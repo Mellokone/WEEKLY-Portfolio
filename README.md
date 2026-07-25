@@ -2,7 +2,7 @@
 
 **Trading Automation Ecosystem** — a solo-built algorithmic trading bot, journal, and Telegram Mini App.
 
-[**View Portfolio →**](https://mellokone.github.io/WEEKLY-Portfolio/) · [Architecture](docs/ARCHITECTURE.md) · [Product Vision](docs/PRODUCT_VISION.md) · [Engineering Decisions](docs/ENGINEERING_DECISIONS.md) · [Tech Stack](docs/TECH_STACK.md) · [Development Timeline](docs/DEVELOPMENT_TIMELINE.md) · [Roadmap](docs/ROADMAP.md)
+[**View Portfolio →**](https://mellokone.github.io/WEEKLY-Portfolio/) · [Architecture](docs/ARCHITECTURE.md) · [Product Vision](docs/PRODUCT_VISION.md) · [Engineering Decisions](docs/ENGINEERING_DECISIONS.md) · [Tech Stack](docs/TECH_STACK.md) · [Development Timeline](docs/DEVELOPMENT_TIMELINE.md)
 
 ---
 
