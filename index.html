@@ -548,84 +548,16 @@ body.moved .hint{opacity:0;transition:opacity .4s ease;animation:none;}
     </div>
   </div></section>
 
-  <!-- 00b — MY ROLE [idea] -->
-  <section class="slide" data-ch="idea"><div class="inner centered">
-    <div class="kicker"><span class="uk">Хто це зробив</span><span class="en">Who built this</span></div>
-    <h2 class="s-title"><span class="uk">Один розробник. <span class="hl">Увесь стек.</span></span><span class="en">One developer. The <span class="hl">entire stack.</span></span></h2>
-    <p class="s-body"><span class="uk">Продукт-дизайн, інтерфейс, бекенд, торговий рушій та інфраструктура — від першого рядка коду до продакшену.</span><span class="en">Product design, interface, backend, trading engine, and infrastructure — from the first line of code to production.</span></p>
-    <div class="tagbox">
-      <div class="tb-title"><span class="uk">Зона відповідальності</span><span class="en">Areas of responsibility</span></div>
-      <div class="tb-row">
-        <span class="tb-tag"><span class="ck">✓︎</span> <span class="uk">Продуктовий дизайн</span><span class="en">Product design</span></span>
-        <span class="tb-tag"><span class="ck">✓︎</span> UI/UX</span>
-        <span class="tb-tag"><span class="ck">✓︎</span> <span class="uk">Фронтенд</span><span class="en">Frontend</span></span>
-        <span class="tb-tag"><span class="ck">✓︎</span> <span class="uk">Бекенд</span><span class="en">Backend</span></span>
-        <span class="tb-tag"><span class="ck">✓︎</span> <span class="uk">Архітектура БД</span><span class="en">Database architecture</span></span>
-        <span class="tb-tag"><span class="ck">✓︎</span> <span class="uk">Торговий рушій</span><span class="en">Trading engine</span></span>
-        <span class="tb-tag"><span class="ck">✓︎</span> <span class="uk">Telegram-бот</span><span class="en">Telegram bot</span></span>
-        <span class="tb-tag"><span class="ck">✓︎</span> Telegram Mini App</span>
-        <span class="tb-tag"><span class="ck">✓︎</span> <span class="uk">Хмарна інфраструктура</span><span class="en">Cloud infrastructure</span></span>
-        <span class="tb-tag"><span class="ck">✓︎</span> <span class="uk">Деплой</span><span class="en">Deployment</span></span>
-        <span class="tb-tag"><span class="ck">✓︎</span> <span class="uk">Оптимізація продуктивності</span><span class="en">Performance optimization</span></span>
-      </div>
-    </div>
+  <!-- 01 — LOG day 01 [idea] -->
+  <section class="slide" data-ch="idea"><div class="inner q-slide">
+    <div class="q-time">day 01</div>
+    <p class="q-text">
+      <span class="uk">5 лютого 2026 року вийшов GPT Codex.<br>Вже в березні я спробував написати простий калькулятор маржі<br>— вийшло з першого разу, захопило!<br>І я почав гратись.</span>
+      <span class="en">On February 5, 2026, GPT Codex came out.<br>By March I'd already tried building a simple margin calculator<br>— it worked on the first try, and I loved it!<br>So I kept playing.</span>
+    </p>
   </div></section>
 
-  <!-- 00c — BY THE NUMBERS [idea] -->
-  <section class="slide" data-ch="idea"><div class="inner centered">
-    <div class="kicker"><span class="uk">Масштаб</span><span class="en">Scale</span></div>
-    <h2 class="s-title"><span class="uk">Цифри, які варто <span class="hl">побачити</span></span><span class="en">Numbers worth <span class="hl">seeing</span></span></h2>
-    <div class="stats">
-      <div class="stat"><div class="st-v">4</div><div class="st-k"><span class="uk">місяці</span><span class="en">months</span></div></div>
-      <div class="stat"><div class="st-v">36 000+</div><div class="st-k"><span class="uk">рядків коду</span><span class="en">lines of code</span></div></div>
-      <div class="stat"><div class="st-v">3</div><div class="st-k"><span class="uk">застосунки</span><span class="en">applications</span></div></div>
-      <div class="stat"><div class="st-v">49</div><div class="st-k"><span class="uk">автотестів</span><span class="en">automated tests</span></div></div>
-      <div class="stat"><div class="st-v">3</div><div class="st-k"><span class="uk">інтеграції з біржами</span><span class="en">exchange integrations</span></div></div>
-    </div>
-    <p class="note ellipse-nowrap"><span class="uk">Telegram-бот · Mini App · десктопна панель бота — три поверхні, одна логіка рішень.</span><span class="en">Telegram bot · Mini App · desktop bot console — three surfaces, one decision engine.</span></p>
-  </div></section>
-
-  <!-- 00d — ARCHITECTURE [idea] -->
-  <section class="slide" data-ch="idea"><div class="inner centered">
-    <div class="kicker amber"><span class="uk">Архітектура</span><span class="en">Architecture</span></div>
-    <h2 class="s-title"><span class="uk">Один потік рішень, <span class="hl">сім</span> рівнів</span><span class="en">One decision flow, <span class="hl">seven</span> layers</span></h2>
-    <div class="chain vertical">
-      <div class="chain-node"><div class="n-name">Exchange</div><div class="n-sub"><span class="uk">ринкові дані й ордери</span><span class="en">market data &amp; orders</span></div></div>
-      <div class="chain-arrow">→</div>
-      <div class="chain-node"><div class="n-name">Trading Engine</div><div class="n-sub"><span class="uk">рушій рішень</span><span class="en">decision engine</span></div></div>
-      <div class="chain-arrow">→</div>
-      <div class="chain-node"><div class="n-name">Position Manager</div><div class="n-sub"><span class="uk">керування позицією</span><span class="en">position lifecycle</span></div></div>
-      <div class="chain-arrow">→</div>
-      <div class="chain-node"><div class="n-name">Journal</div><div class="n-sub"><span class="uk">аналітика</span><span class="en">analytics</span></div></div>
-      <div class="chain-arrow">→</div>
-      <div class="chain-node"><div class="n-name">Firebase</div><div class="n-sub"><span class="uk">стан і синхронізація</span><span class="en">state &amp; sync</span></div></div>
-      <div class="chain-arrow">→</div>
-      <div class="chain-node"><div class="n-name">Telegram Bot</div><div class="n-sub"><span class="uk">сповіщення й керування</span><span class="en">alerts &amp; control</span></div></div>
-      <div class="chain-arrow">→</div>
-      <div class="chain-node hot"><div class="n-name">Mini App</div><div class="n-sub"><span class="uk">інтерфейс</span><span class="en">interface</span></div></div>
-    </div>
-  </div></section>
-
-  <!-- 00e — TECH STACK [idea] -->
-  <section class="slide" data-ch="idea"><div class="inner centered">
-    <div class="kicker"><span class="uk">Технології</span><span class="en">Technologies</span></div>
-    <h2 class="s-title"><span class="uk">Реальний стек, <span class="hl">без прикрас</span></span><span class="en">The real technology stack. <span class="hl">No marketing</span>.</span></h2>
-    <p class="s-body" style="max-width:78ch;"><span class="uk">Свідомий вибір під це завдання: нуль build-кроку — правиш файл, і сервер за секунду вже його роздає. Для торгового бота, де кожна хвилина простою коштує грошей, це важливіше за зручність фреймворку. Патерни ті самі (модулі, тести, розділення шарів) — просто без транспіляції поверх них.</span><span class="en">A deliberate choice for this task: zero build step — edit the file, the server serves it a second later. For a trading bot, where every minute of downtime costs money, that matters more than framework convenience. Same patterns underneath (modules, tests, layered separation) — just without a transpile step on top.</span></p>
-    <div class="tagbox">
-      <div class="tb-row">
-        <span class="tb-tag">JavaScript (Vanilla) · HTML/CSS</span>
-        <span class="tb-tag">Firebase — Cloud Functions v2 · Firestore · Auth</span>
-        <span class="tb-tag">Telegram Bot API · Mini Apps</span>
-        <span class="tb-tag">TradingView — Pine Script</span>
-        <span class="tb-tag">Bybit · Binance · BingX REST</span>
-        <span class="tb-tag">Canvas · WebGL2</span>
-        <span class="tb-tag">Git</span>
-        <span class="tb-tag">node:test</span>
-      </div>
-    </div>
-  </div></section>
-
-  <!-- 00f — AI WORKFLOW [idea] -->
+  <!-- 01b — AI WORKFLOW [idea] -->
   <section class="slide" data-ch="idea"><div class="inner centered">
     <div class="kicker amber"><span class="uk">Чесно про AI</span><span class="en">Honest about AI</span></div>
     <h2 class="s-title"><span class="uk">AI писав рядки. <span class="hl">Рішення</span> — мої.</span><span class="en">AI generated code. I made the <span class="hl">engineering decisions</span>.</span></h2>
@@ -641,15 +573,6 @@ body.moved .hint{opacity:0;transition:opacity .4s ease;animation:none;}
       </div>
     </div>
     <p class="note"><span class="uk">49 тестів існують саме тому, що я не довіряю AI (і собі) на слово — довіряю лише червоному/зеленому в консолі.</span><span class="en">49 tests exist precisely because I don't take AI (or myself) at its word — only the red/green in the console.</span></p>
-  </div></section>
-
-  <!-- 01 — LOG day 01 [idea] -->
-  <section class="slide" data-ch="idea"><div class="inner q-slide">
-    <div class="q-time">day 01</div>
-    <p class="q-text">
-      <span class="uk">5 лютого 2026 року вийшов GPT Codex.<br>Вже в березні я спробував написати простий калькулятор маржі<br>— вийшло з першого разу, захопило!<br>І я почав гратись.</span>
-      <span class="en">On February 5, 2026, GPT Codex came out.<br>By March I'd already tried building a simple margin calculator<br>— it worked on the first try, and I loved it!<br>So I kept playing.</span>
-    </p>
   </div></section>
 
   <!-- 02 — workspace [idea] -->
@@ -802,6 +725,25 @@ body.moved .hint{opacity:0;transition:opacity .4s ease;animation:none;}
           <span class="uk">Свої графіки, свій webhook, свій рушій індикаторів — жодних лімітів і чужої ціни за кожен сигнал.</span>
           <span class="en">Own charts, own webhook, own indicator engine — no limits, no per-signal pricing.</span>
         </p>
+      </div>
+    </div>
+  </div></section>
+
+  <!-- 11b — TECH STACK [strategy] -->
+  <section class="slide" data-ch="strategy"><div class="inner centered">
+    <div class="kicker"><span class="uk">Технології</span><span class="en">Technologies</span></div>
+    <h2 class="s-title"><span class="uk">Реальний стек, <span class="hl">без прикрас</span></span><span class="en">The real technology stack. <span class="hl">No marketing</span>.</span></h2>
+    <p class="s-body" style="max-width:78ch;"><span class="uk">Свідомий вибір під це завдання: нуль build-кроку — правиш файл, і сервер за секунду вже його роздає. Для торгового бота, де кожна хвилина простою коштує грошей, це важливіше за зручність фреймворку. Патерни ті самі (модулі, тести, розділення шарів) — просто без транспіляції поверх них.</span><span class="en">A deliberate choice for this task: zero build step — edit the file, the server serves it a second later. For a trading bot, where every minute of downtime costs money, that matters more than framework convenience. Same patterns underneath (modules, tests, layered separation) — just without a transpile step on top.</span></p>
+    <div class="tagbox">
+      <div class="tb-row">
+        <span class="tb-tag">JavaScript (Vanilla) · HTML/CSS</span>
+        <span class="tb-tag">Firebase — Cloud Functions v2 · Firestore · Auth</span>
+        <span class="tb-tag">Telegram Bot API · Mini Apps</span>
+        <span class="tb-tag">TradingView — Pine Script</span>
+        <span class="tb-tag">Bybit · Binance · BingX REST</span>
+        <span class="tb-tag">Canvas · WebGL2</span>
+        <span class="tb-tag">Git</span>
+        <span class="tb-tag">node:test</span>
       </div>
     </div>
   </div></section>
@@ -1127,6 +1069,27 @@ functions/
     </div>
   </div></section>
 
+  <!-- 26d — ARCHITECTURE RECAP [bot] -->
+  <section class="slide" data-ch="bot"><div class="inner centered">
+    <div class="kicker amber"><span class="uk">Архітектура</span><span class="en">Architecture</span></div>
+    <h2 class="s-title"><span class="uk">Усе, про що щойно розповів — <span class="hl">один</span> потік рішень</span><span class="en">Everything just described — <span class="hl">one</span> decision flow</span></h2>
+    <div class="chain vertical">
+      <div class="chain-node"><div class="n-name">Exchange</div><div class="n-sub"><span class="uk">ринкові дані й ордери</span><span class="en">market data &amp; orders</span></div></div>
+      <div class="chain-arrow">→</div>
+      <div class="chain-node"><div class="n-name">Trading Engine</div><div class="n-sub"><span class="uk">рушій рішень</span><span class="en">decision engine</span></div></div>
+      <div class="chain-arrow">→</div>
+      <div class="chain-node"><div class="n-name">Position Manager</div><div class="n-sub"><span class="uk">керування позицією</span><span class="en">position lifecycle</span></div></div>
+      <div class="chain-arrow">→</div>
+      <div class="chain-node"><div class="n-name">Journal</div><div class="n-sub"><span class="uk">аналітика</span><span class="en">analytics</span></div></div>
+      <div class="chain-arrow">→</div>
+      <div class="chain-node"><div class="n-name">Firebase</div><div class="n-sub"><span class="uk">стан і синхронізація</span><span class="en">state &amp; sync</span></div></div>
+      <div class="chain-arrow">→</div>
+      <div class="chain-node"><div class="n-name">Telegram Bot</div><div class="n-sub"><span class="uk">сповіщення й керування</span><span class="en">alerts &amp; control</span></div></div>
+      <div class="chain-arrow">→</div>
+      <div class="chain-node hot"><div class="n-name">Mini App</div><div class="n-sub"><span class="uk">інтерфейс</span><span class="en">interface</span></div></div>
+    </div>
+  </div></section>
+
   <!-- 27 — LOG mini app [miniapp] -->
   <section class="slide" data-ch="miniapp"><div class="inner q-slide">
     <div class="q-time">month 03</div>
@@ -1175,6 +1138,20 @@ functions/
       </div>
     </div>
     <p class="note"><span class="uk">Дивимось на Δ за 7 днів, не на накопичену суму —<br>вона нічого не каже про сьогоднішню якість.</span><span class="en">We watch the 7-day Δ, not the running total —<br>it says nothing about today's quality.</span></p>
+  </div></section>
+
+  <!-- 29a — BY THE NUMBERS [miniapp] -->
+  <section class="slide" data-ch="miniapp"><div class="inner centered">
+    <div class="kicker"><span class="uk">Масштаб</span><span class="en">Scale</span></div>
+    <h2 class="s-title"><span class="uk">Це все — <span class="hl">цифрами</span></span><span class="en">All of it — <span class="hl">in numbers</span></span></h2>
+    <div class="stats">
+      <div class="stat"><div class="st-v">4</div><div class="st-k"><span class="uk">місяці</span><span class="en">months</span></div></div>
+      <div class="stat"><div class="st-v">36 000+</div><div class="st-k"><span class="uk">рядків коду</span><span class="en">lines of code</span></div></div>
+      <div class="stat"><div class="st-v">3</div><div class="st-k"><span class="uk">застосунки</span><span class="en">applications</span></div></div>
+      <div class="stat"><div class="st-v">49</div><div class="st-k"><span class="uk">автотестів</span><span class="en">automated tests</span></div></div>
+      <div class="stat"><div class="st-v">3</div><div class="st-k"><span class="uk">інтеграції з біржами</span><span class="en">exchange integrations</span></div></div>
+    </div>
+    <p class="note ellipse-nowrap"><span class="uk">Telegram-бот · Mini App · десктопна панель бота — три поверхні, одна логіка рішень.</span><span class="en">Telegram bot · Mini App · desktop bot console — three surfaces, one decision engine.</span></p>
   </div></section>
 
   <!-- 29b — ecosystem summary [miniapp] -->
@@ -1273,6 +1250,29 @@ functions/
       <span class="chip"><span class="uk">портфель експериментів, не джекпот</span><span class="en">a portfolio of experiments, not a jackpot</span></span>
       <span class="chip"><span class="uk">малий капітал = сетапи, нецікаві фондам</span><span class="en">small capital = setups funds ignore</span></span>
       <span class="chip"><span class="uk">хай DRY каже правду, а не бектест</span><span class="en">let DRY tell the truth, not the backtest</span></span>
+    </div>
+  </div></section>
+
+  <!-- 31a — MY ROLE [bonus] -->
+  <section class="slide" data-ch="bonus"><div class="inner centered">
+    <div class="kicker"><span class="uk">Хто це зробив</span><span class="en">Who built this</span></div>
+    <h2 class="s-title"><span class="uk">Один розробник. <span class="hl">Увесь стек.</span></span><span class="en">One developer. The <span class="hl">entire stack.</span></span></h2>
+    <p class="s-body"><span class="uk">Продукт-дизайн, інтерфейс, бекенд, торговий рушій та інфраструктура — від першого рядка коду до продакшену.</span><span class="en">Product design, interface, backend, trading engine, and infrastructure — from the first line of code to production.</span></p>
+    <div class="tagbox">
+      <div class="tb-title"><span class="uk">Зона відповідальності</span><span class="en">Areas of responsibility</span></div>
+      <div class="tb-row">
+        <span class="tb-tag"><span class="ck">✓︎</span> <span class="uk">Продуктовий дизайн</span><span class="en">Product design</span></span>
+        <span class="tb-tag"><span class="ck">✓︎</span> UI/UX</span>
+        <span class="tb-tag"><span class="ck">✓︎</span> <span class="uk">Фронтенд</span><span class="en">Frontend</span></span>
+        <span class="tb-tag"><span class="ck">✓︎</span> <span class="uk">Бекенд</span><span class="en">Backend</span></span>
+        <span class="tb-tag"><span class="ck">✓︎</span> <span class="uk">Архітектура БД</span><span class="en">Database architecture</span></span>
+        <span class="tb-tag"><span class="ck">✓︎</span> <span class="uk">Торговий рушій</span><span class="en">Trading engine</span></span>
+        <span class="tb-tag"><span class="ck">✓︎</span> <span class="uk">Telegram-бот</span><span class="en">Telegram bot</span></span>
+        <span class="tb-tag"><span class="ck">✓︎</span> Telegram Mini App</span>
+        <span class="tb-tag"><span class="ck">✓︎</span> <span class="uk">Хмарна інфраструктура</span><span class="en">Cloud infrastructure</span></span>
+        <span class="tb-tag"><span class="ck">✓︎</span> <span class="uk">Деплой</span><span class="en">Deployment</span></span>
+        <span class="tb-tag"><span class="ck">✓︎</span> <span class="uk">Оптимізація продуктивності</span><span class="en">Performance optimization</span></span>
+      </div>
     </div>
   </div></section>
 
